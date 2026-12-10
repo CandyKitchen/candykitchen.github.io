@@ -72,7 +72,8 @@ h1{font-size:18px;font-weight:700;margin:0}
 .ann .who span{padding:2px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line)}
 .ann .who span.ok{border-color:var(--accent);color:var(--accent)}
 .pushrow{display:flex;align-items:center;gap:10px;font-size:14px}
-.pushrow span{flex:1}
+.pushrow > span:first-child{flex:1}
+.pushbtns{display:flex;flex-direction:column;gap:6px}
 .annpop .panel{max-height:85vh;overflow:auto}
 .annpop .ann{margin:0}
 .tabs{display:flex;gap:2px;margin-top:8px;overflow-x:auto}
@@ -1474,7 +1475,10 @@ async function pushCheck(){
   if(!pushSupported()){ S.push = isIOS() && !isStandalone() ? 'install' : 'unsupported'; render(); return; }
   if(Notification.permission === 'denied'){ S.push = 'denied'; render(); return; }
   const reg = await swReady(), sub = reg && await reg.pushManager.getSubscription().catch(() => null);
-  if(sub && Notification.permission === 'granted'){ S.push = 'on'; savePushSub(sub, true); } // მისამართი ამ ადამიანზე დარჩეს
+  if(sub && Notification.permission === 'granted'){ // მისამართი ბაზაში ამ ადამიანზე ჩაიწეროს; „ჩართულია“ მხოლოდ მაშინ
+    S.push = 'busy'; render();
+    S.push = await savePushSub(sub, true) ? 'on' : 'error';
+  }
   else S.push = 'off';
   render();
 }
@@ -1482,11 +1486,12 @@ async function savePushSub(sub, quiet){
   const j = sub.toJSON();
   const {error} = await sb.rpc('save_push_sub', {p_endpoint:j.endpoint, p_p256dh:j.keys.p256dh, p_auth:j.keys.auth});
   if(error){
-    if(/PGRST202|save_push_sub/.test((error.code || '') + ' ' + (error.message || ''))){ S.pushMissing = true; render(); }
-    if(!quiet) toast(S.pushMissing ? 'შეტყობინებები ბაზაში ჯერ არ არის ჩართული (19-push.sql)' : errText(error));
+    if(error.code === 'PGRST202'){ S.pushMissing = true; render(); }
+    S.pushErr = S.pushMissing ? 'შეტყობინებები ბაზაში ჯერ არ არის ჩართული (19-push.sql)' : errText(error);
+    if(!quiet) toast('ტელეფონი ვერ დარეგისტრირდა: ' + S.pushErr);
     return false;
   }
-  S.pushMissing = false; return true;
+  S.pushMissing = false; S.pushErr = ''; return true;
 }
 async function pushEnable(){
   if(!pushSupported()) return pushCheck();
@@ -1498,7 +1503,7 @@ async function pushEnable(){
     const reg = await swReady(); if(!reg) throw new Error('ფონური ფაილი ვერ ჩაიტვირთა');
     const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64u(VAPID_PUBLIC)});
     const ok = await savePushSub(sub);
-    S.push = ok ? 'on' : 'off';
+    S.push = ok ? 'on' : 'error';
     if(ok) toast('შეტყობინებები ჩართულია');
   }catch(e){ S.push = 'off'; toast('ვერ ჩაირთო: ' + (e.message || e)); }
   render();
@@ -1523,8 +1528,22 @@ async function pushSend(id){
       try{ const j = await error.context.json(); if(j && j.error) msg = j.error; }catch(e){}
       return toast('გამოქვეყნდა, მაგრამ ტელეფონებზე შეტყობინება ვერ გაიგზავნა: ' + msg);
     }
-    toast('გამოქვეყნდა · შეტყობინება გაეგზავნა ' + (data && data.sent || 0) + ' ტელეფონს');
+    toast('გამოქვეყნდა · შეტყობინება გაეგზავნა ' + (data && data.sent || 0) + ' ტელეფონს' + (data && data.failed ? ' (' + data.failed + ' ვერ გაიგზავნა)' : '') + (data && !data.sent ? '. შენ, როგორც ავტორს, არ მოგივა: შეამოწმე „სატესტო შეტყობინებით“' : ''));
   }catch(e){ toast('გამოქვეყნდა, მაგრამ ტელეფონებზე შეტყობინება ვერ გაიგზავნა'); }
+}
+async function pushTest(){
+  toast('ვაგზავნი სატესტოს…');
+  try{
+    const {data, error} = await sb.functions.invoke('send-push', {body:{test:true}});
+    if(error){
+      let msg = error.message || '';
+      try{ const j = await error.context.json(); if(j && j.error) msg = j.error; }catch(e){}
+      if(/non-2xx/.test(msg) && error.context && error.context.status === 403) msg = 'ფუნქცია send-push ძველი ვერსიაა, Supabase-ში ახალი კოდი ჩასვი';
+      return toast('სატესტო ვერ გაიგზავნა: ' + msg);
+    }
+    if(!data || !data.total) return toast('ამ ანგარიშზე ტელეფონი არ არის დარეგისტრირებული. დააჭირე „გამორთვა“ და ისევ „ჩართვა“');
+    toast(data.sent ? 'სატესტო გაიგზავნა. თუ რამდენიმე წამში ტელეფონზე არ ამოვიდა, შეამოწმე ტელეფონის შეტყობინებების პარამეტრები' : 'სატესტო ვერ მიიღო ტელეფონმა. დააჭირე „გამორთვა“ და ისევ „ჩართვა“');
+  }catch(e){ toast('სატესტო ვერ გაიგზავნა'); }
 }
 async function fetchPushStatus(){
   if(!isAdmin()) return;
@@ -1535,9 +1554,10 @@ async function fetchPushStatus(){
 function pushCard(){
   const st = S.push;
   const t = {
-    on: ['ჩართულია ✓ ახალ განცხადებაზე ტელეფონზე შეტყობინება მოგივა, აპი დახურულიც რომ იყოს.', h('button',{class:'btn ghost small', type:'button', onclick:pushDisable}, 'გამორთვა')],
+    on: ['ჩართულია ✓ ახალ განცხადებაზე ტელეფონზე შეტყობინება მოგივა, აპი დახურულიც რომ იყოს (საკუთარ განცხადებაზე არა).', h('span',{class:'pushbtns'}, h('button',{class:'btn small', type:'button', onclick:pushTest}, 'სატესტო'), h('button',{class:'btn ghost small', type:'button', onclick:pushDisable}, 'გამორთვა'))],
     off: ['ჩართე, რომ ახალ განცხადებაზე ტელეფონზე შეტყობინება მოგივიდეს, აპი დახურულიც რომ იყოს.', h('button',{class:'btn small', type:'button', onclick:pushEnable}, 'ჩართვა')],
     busy: ['ერთი წამი…', null],
+    error: ['ტელეფონი ვერ დარეგისტრირდა' + (S.pushErr ? ': ' + S.pushErr.replace(/[.\s]+$/, '') : '') + '. დააჭირე „თავიდან“.', h('button',{class:'btn small', type:'button', onclick:pushEnable}, 'თავიდან')],
     install: ['iPhone-ზე შეტყობინებისთვის ჯერ დაამატე აპი მთავარ ეკრანზე, გახსენი იქიდან და აქ დააჭირე „ჩართვა“.', h('button',{class:'btn small', type:'button', onclick:installApp}, 'აპად დამატება')],
     denied: [isIOS() ? 'შეტყობინებები დაბლოკილია. ჩართე: Settings → Notifications → Candy Kitchen.' : 'შეტყობინებები დაბლოკილია. ჩართე: Chrome → ⋮ → Settings → Site settings → Notifications → candykitchen.github.io → Allow.', null],
     unsupported: ['ეს ბრაუზერი შეტყობინებებს ვერ იღებს. Android-ზე გახსენი Chrome-ში, iPhone-ზე Safari-ში და დაამატე აპად.', null],
