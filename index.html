@@ -317,7 +317,7 @@ function errText(e){ const m = (e && (e.message || e.error_description)) || ''; 
 // ---------- მდგომარეობა ----------
 const S = {
   me:null, staff:[], groups:[], items:[], checks:{}, market:[],
-  msup:[], mprod:[], mMissing:false, mOnly:ls.get('ck:monly', false), mEdit:false, mClosed:new Set(),
+  msup:[], mprod:[], mMissing:false, mOnly:ls.get('ck:monly', false), mEdit:false, mClosed:new Set(), mQ:'',
   day: today(), tab: ls.get('ck:tab','mise'), onlyLeft:false, closed:new Set(),
   urls:{}, urlsAt:0, busy:new Set(), pick:null, live:false,
   notes:{}, drafts:{}, notesMissing:false, rendering:false,
@@ -1032,12 +1032,20 @@ function renderSuppliers(view){
       S.mOnly ? 'ყველას ჩვენება' : 'მხოლოდ საჭირო (' + need + ')'),
     h('span',{style:'flex:1'}),
     admin ? h('button',{class:'btn ghost small' + (edit ? ' on' : ''), type:'button', 'aria-pressed':String(edit), onclick:() => { S.mEdit = !S.mEdit; render(); }}, edit ? 'მზადაა' : 'რედაქტირება') : null));
+  const srch = h('input',{class:'field', type:'search', 'data-fk':'msearch', placeholder:'ძებნა: პროდუქტის სახელი', 'aria-label':'პროდუქტის ძებნა', autocomplete:'off', enterkeyhint:'search', value:S.mQ});
+  srch.addEventListener('input', () => { S.mQ = srch.value; render(); });
+  view.append(h('div',{class:'add', style:'margin:0 0 12px'}, srch));
+  const mq = S.mQ.trim().toLowerCase();
+  let shown = 0;
   if(!S.msup.length) view.append(h('div',{class:'empty'}, admin ? 'დისტრიბუტორები ჯერ არ არის. დააჭირე „რედაქტირება“ და დაამატე.' : 'დისტრიბუტორები ჯერ არ არის დამატებული.'));
   for(const sp of S.msup){
-    const all = mProds(sp.id), list = S.mOnly && !edit ? all.filter(p => p.needed) : all;
-    if(S.mOnly && !edit && !list.length) continue;
+    const all = mProds(sp.id);
+    let list = S.mOnly && !edit ? all.filter(p => p.needed) : all;
+    if(mq) list = list.filter(p => p.name.toLowerCase().includes(mq));
+    if((S.mOnly && !edit || mq) && !list.length) continue;
+    shown += list.length;
     const n = all.filter(p => p.needed).length;
-    const box = h('details',{class:'grp mgrp', open:!S.mClosed.has(sp.id)},
+    const box = h('details',{class:'grp mgrp', open:!!mq || !S.mClosed.has(sp.id)},
       h('summary',{onclick:e => { e.preventDefault(); S.mClosed.has(sp.id) ? S.mClosed.delete(sp.id) : S.mClosed.add(sp.id); render(); }},
         h('span',null, sp.name), h('span',{class:'pill' + (n ? '' : ' grey')}, n ? n + ' საჭირო' : all.length + ' პროდ.')));
     if(!all.length) box.append(h('div',{class:'empty'}, edit ? 'პროდუქტები ჯერ არ არის. დაამატე ქვემოთ.' : 'პროდუქტები ჯერ არ არის.'));
@@ -1057,7 +1065,8 @@ function renderSuppliers(view){
     if(acts.childNodes.length) box.append(acts);
     view.append(box);
   }
-  if(S.mOnly && !edit && !need && S.msup.length) view.append(h('div',{class:'empty'}, 'ახლა არაფერია მონიშნული საჭიროდ.'));
+  if(mq && !shown) view.append(h('div',{class:'empty'}, '„' + S.mQ.trim() + '“ ვერ მოიძებნა' + (S.mOnly && !edit ? ' საჭიროებში. სცადე „ყველას ჩვენება“.' : '.')));
+  else if(S.mOnly && !edit && !need && S.msup.length) view.append(h('div',{class:'empty'}, 'ახლა არაფერია მონიშნული საჭიროდ.'));
   if(edit){
     const nm = h('input',{class:'field', maxlength:'60', placeholder:'ახალი დისტრიბუტორი', 'aria-label':'ახალი დისტრიბუტორი', 'data-fk':'msnew', value:S.drafts.msnew || ''});
     nm.addEventListener('input', () => { S.drafts.msnew = nm.value; });
