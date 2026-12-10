@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d6f55">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Candy Kitchen">
+<title>Candy Kitchen ჩექლისტი</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#edf0f1; --surface:#ffffff; --line:#d5dbdd; --ink:#17211f; --muted:#5d6b69;
+  --accent:#0d6f55; --accent-soft:#dcefe8; --warn:#a85a00; --warn-soft:#fbeed9; --bad:#b3261e; --bad-soft:#fbe3e1;
+  --font:"Noto Sans Georgian",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;
+  --bg:#121817; --surface:#1b2322; --line:#2e3938; --ink:#e7eeec; --muted:#93a3a0;
+  --accent:#4fc39f; --accent-soft:#17342c; --warn:#f0b057; --warn-soft:#3a2c14; --bad:#ff8a80; --bad-soft:#3d1f1d;}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.4;-webkit-text-size-adjust:100%;padding-bottom:env(safe-area-inset-bottom)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:640px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left))}
+[hidden]{display:none!important}
+.field{height:44px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:0 12px;min-width:0;width:100%}
+.btn{height:44px;border:0;border-radius:8px;background:var(--accent);color:var(--surface);font-weight:600;padding:0 16px;cursor:pointer;white-space:nowrap}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--ink);font-weight:500}
+.btn.small{height:34px;padding:0 10px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:default}
+.muted{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* შესვლა */
+#login{min-height:100vh;display:flex;align-items:center;padding:32px 0}
+#login .wrap{width:100%}
+.brand{font-size:24px;font-weight:700;margin:0 0 4px}
+.names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:20px 0}
+.name-btn{min-height:64px;border:1px solid var(--line);background:var(--surface);border-radius:10px;cursor:pointer;font-weight:600;font-size:17px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px}
+.name-btn small{font-weight:500;font-size:12px;color:var(--accent)}
+.name-btn .pos{color:var(--muted)}
+.pinbox{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;margin-top:20px}
+.pinbox input{font-size:24px;letter-spacing:.4em;text-align:center;height:56px}
+.err{color:var(--bad);font-size:14px;min-height:1.2em}
+
+/* თავი */
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 0 0}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:18px;font-weight:700;margin:0}
+.me{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;cursor:pointer;font-weight:600;font-size:14px;display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.ok{background:var(--accent)}
+.day{display:flex;align-items:center;gap:8px;margin-top:10px}
+.day b{flex:1;font-weight:600;font-size:15px}
+.ib{min-width:40px;height:40px;border:1px solid var(--line);background:var(--surface);border-radius:8px;cursor:pointer;padding:0 10px}
+.ib:disabled{opacity:.4;cursor:default}
+.tabs{display:flex;gap:2px;margin-top:8px;overflow-x:auto}
+.tab{flex:1 0 auto;border:0;background:none;padding:10px 4px 9px;border-bottom:3px solid transparent;cursor:pointer;color:var(--muted);font-weight:600;font-size:14px;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:72px;white-space:nowrap;padding-left:8px;padding-right:8px}
+.tab small{font-weight:500;font-size:12px;font-variant-numeric:tabular-nums}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+
+/* სია */
+main{padding:14px 0 64px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
+.only{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;min-height:40px}
+.only input{width:20px;height:20px;accent-color:var(--accent)}
+.note{font-size:13px;padding:10px 12px;border-radius:8px;background:var(--warn-soft);color:var(--warn);margin-bottom:12px}
+.progress{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-bottom:14px}
+.progress span{display:block;height:100%;width:0;background:var(--accent);transition:width .25s}
+details.grp{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin-bottom:12px;overflow:hidden}
+details.grp>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;cursor:pointer;font-weight:700;font-size:15px}
+details.grp>summary::-webkit-details-marker{display:none}
+.pill{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--warn-soft);color:var(--warn);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill.done{background:var(--accent-soft);color:var(--accent)}
+.pill.grey{background:var(--bg);color:var(--muted)}
+.row{display:flex;align-items:center;gap:10px;padding:0 14px;min-height:52px;border-top:1px solid var(--line)}
+.row label{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:10px 0;cursor:pointer}
+.row input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--accent)}
+.row .nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.row .qty{color:var(--muted);font-size:14px;white-space:nowrap}
+.row.on .nm{color:var(--muted);text-decoration:line-through}
+.cam{display:inline-block;vertical-align:-2px;margin-left:6px;color:var(--warn)}
+.by{font-size:12px;color:var(--accent);white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:500;text-align:right}
+.thumb{width:42px;height:42px;border-radius:6px;object-fit:cover;border:1px solid var(--line);cursor:pointer;flex:none;background:var(--bg);padding:0}
+.iconbtn{border:1px solid var(--line);background:none;color:var(--muted);width:42px;height:42px;cursor:pointer;flex:none;border-radius:6px;display:grid;place-items:center}
+.del{border:0;background:none;color:var(--muted);font-size:22px;width:36px;height:36px;cursor:pointer;flex:none;border-radius:8px}
+.empty{padding:22px 14px;color:var(--muted);font-size:14px;text-align:center}
+.add{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.add .field{flex:1 1 150px;width:auto}
+.add select.field{flex:1 1 100%}
+.add .q{flex:0 1 110px}
+.foot{color:var(--muted);font-size:12px;margin-top:18px}
+.spin{font-size:12px;color:var(--warn)}
+.row .lab{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:10px 0}
+.row.plus{background:var(--accent-soft)}
+.row.minus{background:var(--bad-soft)}
+.pm{display:flex;gap:4px;flex:none}
+.pm button{width:40px;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:22px;font-weight:700;line-height:1;color:var(--muted);cursor:pointer;padding:0}
+.pm .p.on{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.pm .m.on{background:var(--bad);border-color:var(--bad);color:var(--surface)}
+.pm button:disabled{cursor:default}
+.pm button:disabled:not(.on){opacity:.35}
+.row.wrap{flex-wrap:wrap}
+.row.wrap .lab{flex:1 1 150px;padding-bottom:6px}
+.ex{display:flex;align-items:center;gap:6px;flex:1 1 100%;padding:0 0 10px 96px}
+.fl{width:34px;height:36px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--muted);font-weight:700;font-size:17px;cursor:pointer;padding:0}
+.fl.on.bang{background:var(--warn-soft);color:var(--warn);border-color:var(--warn)}
+.fl.on.ask{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.fl:disabled{cursor:default}
+.field.amt{width:140px;height:36px;padding:0 8px;font-size:16px}
+.amt-ro{font-size:14px;color:var(--ink);white-space:nowrap}
+.wk{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.wk b{flex:1;font-weight:600;font-size:15px;text-align:center}
+.shwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table.sh{border-collapse:separate;border-spacing:0;font-size:14px;min-width:100%}
+table.sh th,table.sh td{padding:8px 8px;border-bottom:1px solid var(--line);border-left:1px solid var(--line);white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}
+table.sh tr:last-child td{border-bottom:0}
+table.sh th{font-size:12px;font-weight:600;color:var(--muted);line-height:1.25}
+table.sh th b{display:block;font-size:14px;color:var(--ink)}
+table.sh .nm{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;font-weight:600;border-left:0;min-width:84px}
+table.sh .today{background:var(--accent-soft)}
+table.sh th.today b{color:var(--accent)}
+table.sh tr.mine td{font-weight:700}
+table.sh tr.mine .nm{color:var(--accent)}
+table.sh .off{color:var(--muted);font-weight:500}
+table.sh td.edit{padding:4px}
+table.sh input{width:130px;height:36px;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:0 4px;font-size:16px;text-align:center}
+table.sh input.off{color:var(--muted)}
+.clock{display:grid;gap:10px;text-align:center}
+.clock .big{height:64px;font-size:20px;border-radius:12px}
+.clock .st{font-size:15px}
+.clock .st b{font-variant-numeric:tabular-nums}
+.pick{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.pick label{font-size:13px;color:var(--muted);white-space:nowrap}
+table.att th,table.att td{padding:7px 4px;font-size:13px}
+table.att .nm{min-width:0;padding-left:8px}
+table.att td.fut{color:var(--muted);opacity:.6}
+table.att .miss{color:var(--bad);font-weight:600}
+table.att .ed{font-size:11px;color:var(--warn);margin-left:2px}
+.tpw{display:flex;align-items:center;gap:6px;justify-content:center}
+.tpw .tpl{flex:0 0 72px;text-align:left;font-size:14px;color:var(--muted)}
+.tpw select.tp{width:84px;flex:none;text-align:center;font-size:20px;font-variant-numeric:tabular-nums;padding:0 6px}
+table.att tr.tap{cursor:pointer}
+table.att tr.sel td{background:var(--accent-soft)}
+.card.sums{margin-top:12px}
+.card.sums .stat{align-items:baseline}
+.card.sums .stat span:first-child{flex:1}
+.card.sums .stat.sum{border-top:2px solid var(--line);font-size:16px}
+.tot{display:flex;justify-content:space-between;gap:12px;padding:10px 2px;font-size:14px;font-variant-numeric:tabular-nums}
+.dn{padding:10px 0;border-top:1px solid var(--line);display:flex;gap:8px;align-items:flex-start}
+.dn:first-of-type{border-top:0}
+.dn .tx{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.dn .who{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.add textarea.field{flex:none;width:100%}
+textarea.field{height:auto;min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4;font-size:16px}
+
+/* ადმინი */
+.por .pill{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+.por .ing{display:flex;justify-content:space-between;gap:12px;padding:9px 14px;border-top:1px solid var(--line);font-size:15px}
+.por .ing b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.por .ing.hit{background:var(--accent-soft)}
+.por .acts{display:flex;justify-content:flex-end;padding:8px 14px;border-top:1px solid var(--line)}
+.pedit{display:flex;flex-direction:column;gap:8px}
+.pedit .pr{display:flex;gap:6px;align-items:center}
+.pedit .pr .field{flex:1 1 auto}
+.pedit .pr .field{padding:0 9px}
+.pedit .pr .field.pa{flex:0 0 84px}
+.pedit .pr .ib{min-width:36px;padding:0 6px}
+.porbar{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.pedit .row2{display:flex;gap:8px;flex-wrap:wrap}
+.pedit .row2 .btn{flex:1 1 auto}
+.btn.bad{background:none;border:1px solid var(--bad);color:var(--bad);font-weight:500}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 10px}
+.stat{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.stat:first-of-type{border-top:0}
+.srow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.srow:first-of-type{border-top:0}
+.srow .nm{flex:1 1 140px;font-weight:600}
+.srow.off .nm{color:var(--muted);text-decoration:line-through}
+.srow .st{flex:0 1 150px;height:34px;width:auto;padding:0 8px}
+.pos{font-weight:500;font-size:12px;color:var(--muted)}
+.irow{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--line);font-size:15px}
+.irow .nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.irow label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.irow input{width:20px;height:20px;accent-color:var(--accent)}
+
+/* ფანჯრები */
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet .panel{background:var(--surface);width:100%;max-width:640px;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:grid;gap:12px}
+.viewer{position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;color:#fff}
+.viewer img{max-width:100%;max-height:80vh;border-radius:8px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:40;max-width:90vw;text-align:center}
+</style>
+</head>
+<body>
+
+<section id="login" hidden>
+  <div class="wrap">
+    <p class="brand">Candy Kitchen</p>
+    <p class="muted" id="loginHint">აირჩიე შენი სახელი</p>
+    <div class="names" id="names"></div>
+    <form class="pinbox" id="pinForm" hidden autocomplete="off">
+      <div><b id="pinWho"></b><span class="muted">, შეიყვანე PIN</span></div>
+      <input class="field" id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" aria-label="PIN">
+      <div class="err" id="pinErr"></div>
+      <button class="btn" type="submit" id="pinBtn">შესვლა</button>
+    </form>
+  </div>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <div class="wrap">
+      <div class="top">
+        <h1>Candy Kitchen</h1>
+        <button class="me" id="meBtn"><span class="dot" id="liveDot"></span><span id="meName"></span></button>
+      </div>
+      <div class="day" id="dayBar">
+        <button class="ib" id="prevDay" aria-label="წინა დღე">‹</button>
+        <b id="dayLabel"></b>
+        <button class="ib" id="todayBtn" hidden>დღეს</button>
+        <button class="ib" id="nextDay" aria-label="შემდეგი დღე">›</button>
+      </div>
+      <div class="tabs" role="tablist" id="tabs"></div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="view"></div>
+  </main>
+</div>
+
+<input type="file" id="camera" accept="image/*" capture="environment" hidden>
+<div id="overlay"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.js"></script>
+<script>
+const SUPABASE_URL = 'https://wrswxnjqrscbcmceftya.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_LsGGMVVDWkT3PqZugVW0QA_0X-Ob2Xi';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {auth:{persistSession:true, autoRefreshToken:true}});
+
+// ---------- დამხმარეები ----------
+const $ = id => document.getElementById(id);
+function h(tag, props, ...kids){
+  const e = document.createElement(tag);
+  for(const k in (props||{})){
+    const v = props[k];
+    if(v == null || v === false) continue;
+    if(k === 'class') e.className = v;
+    else if(k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if(k === 'checked' || k === 'value') e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for(const c of kids.flat()) if(c != null && c !== false) e.append(c);
+  return e;
+}
+const ls = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+// სამზარეულოს დღე: თბილისი (UTC+4), იცვლება 05:00-ზე → UTC-ს -1 საათი
+const dayOf = ms => new Date(ms - 3600e3).toISOString().slice(0,10);
+const today = () => dayOf(Date.now());
+const shiftDay = (d, n) => new Date(Date.parse(d+'T12:00:00Z') + n*864e5).toISOString().slice(0,10);
+const hhmm = iso => { try{ return new Date(iso).toLocaleTimeString('ka-GE',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Tbilisi'}); }catch(e){ return ''; } };
+const dayText = d => { try{ return new Date(d+'T12:00:00Z').toLocaleDateString('ka-GE',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}); }catch(e){ return d; } };
+const camIcon = (size=18) => { const s = document.createElementNS('http://www.w3.org/2000/svg','svg'); s.setAttribute('width',size); s.setAttribute('height',size); s.setAttribute('viewBox','0 0 24 24'); s.setAttribute('fill','none'); s.setAttribute('stroke','currentColor'); s.setAttribute('stroke-width','2'); s.setAttribute('aria-hidden','true'); s.innerHTML='<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'; return s; };
+let toastT;
+function toast(msg){ clearTimeout(toastT); let t = document.querySelector('.toast'); if(!t){ t = h('div',{class:'toast',role:'status'}); document.body.append(t); } t.textContent = msg; toastT = setTimeout(() => t.remove(), 3200); }
+function errText(e){ const m = (e && (e.message || e.error_description)) || ''; if(/Failed to fetch|NetworkError|network/i.test(m)) return 'ინტერნეტი არ არის, სცადე თავიდან'; if(/row-level security|permission denied/i.test(m)) return 'ბაზამ არ შეინახა: ამის უფლება არ გაქვს. თუ ადმინი ხარ, გამოდი და თავიდან შედი.'; return m || 'შეცდომა, სცადე თავიდან'; }
+
+// ---------- მდგომარეობა ----------
+const S = {
+  me:null, staff:[], groups:[], items:[], checks:{}, market:[],
+  day: today(), tab: ls.get('ck:tab','mise'), onlyLeft:false, closed:new Set(),
+  urls:{}, urlsAt:0, busy:new Set(), pick:null, live:false,
+  notes:{}, drafts:{}, notesMissing:false, rendering:false,
+  dayNotes:[], dayNotesMissing:false,
+  srv:{}, want:{}, wroteSeq:{},
+  week:null, shifts:{}, shiftsMissing:false, shiftDrafts:{},
+  month:null, att:{}, attShifts:{}, attWho:null, attMissing:false, attBusy:false, attDay:null, attDraft:null,
+  portions:[], portionsMissing:false, porQ:'', porOpen:new Set(), porEdit:null, porBusy:false
+};
+const isAdmin = () => !!S.me && S.me.role === 'admin';
+const nameOf = id => { const s = S.staff.find(x => x.id === id); if(!s) return 'უცნობი'; return s.name + (dupName(s) && s.role === 'admin' ? ' (ადმ.)' : ''); };
+const dupName = s => S.staff.filter(x => x.name === s.name && x.active).length > 1;
+const canEditDay = () => S.day === today() || isAdmin();
+const TABS = [['mise','მიზანპლასი'],['clean','დალაგება'],['market','ბაზარი']];
+// სამზარეულოს პოზიციები: მხოლოდ ეს 5 (ბაზაც მხოლოდ ამათ იღებს)
+const STATIONS = ['Sous Chef','Brand Chef','Exclusive Chef','Chef de Partie','Pizzaiolo Chef'];
+const stationOf = s => (s && STATIONS.includes(s.station)) ? s.station : '';
+
+// ---------- შესვლა ----------
+async function loadStaff(){
+  const {data, error} = await sb.from('staff').select('*').order('sort');
+  if(error) throw error;
+  S.staff = data || [];
+}
+function showLogin(msg){
+  $('app').hidden = true; $('login').hidden = false;
+  const box = $('names'); box.textContent = '';
+  const people = S.staff.filter(s => s.active).sort((a,b) => (a.role === b.role ? a.sort - b.sort : a.role === 'admin' ? -1 : 1));
+  if(!people.length) box.append(h('p',{class:'muted'}, 'სია ცარიელია. ადმინმა ჯერ თანამშრომლები უნდა დაამატოს.'));
+  for(const s of people){
+    box.append(h('button',{class:'name-btn', type:'button', onclick:() => pickName(s)}, s.name, stationOf(s) ? h('small',{class:'pos'}, stationOf(s)) : null, s.role === 'admin' ? h('small',null,'ადმინი') : null));
+  }
+  $('pinErr').textContent = msg || '';
+  if(msg) $('pinForm').hidden = false;
+}
+function pickName(s){
+  S.pick = s;
+  $('pinWho').textContent = s.name + (s.role === 'admin' ? ' (ადმინი)' : '');
+  $('pinForm').hidden = false; $('pinErr').textContent = ''; $('pinInput').value = '';
+  $('pinInput').focus();
+}
+$('pinForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if(!S.pick){ $('pinErr').textContent = 'ჯერ სახელი აირჩიე'; return; }
+  const pin = $('pinInput').value.trim();
+  if(!/^\d{6}$/.test(pin)){ $('pinErr').textContent = 'PIN 6 ციფრია'; return; }
+  $('pinBtn').disabled = true; $('pinErr').textContent = '';
+  const {data, error} = await sb.auth.signInWithPassword({email:S.pick.login, password:pin});
+  $('pinBtn').disabled = false;
+  if(error){ $('pinErr').textContent = /invalid/i.test(error.message) ? 'PIN არასწორია' : errText(error); return; }
+  enter(data.user.id);
+});
+
+// ეკრანზე ნაჩვენები ადამიანი და ის, ვინც ბაზაში შესულია, ერთი უნდა იყოს.
+// თუ არ ემთხვევა (ძველი/წაშლილი შესვლა), გამოვიყვანთ და თავიდან შესვლას ვთხოვთ.
+async function verifyLogin(){
+  if(!S.me) return true;
+  try{
+    const {data, error} = await sb.auth.getUser();
+    if(error && /fetch|network/i.test(error.message || '')) return true; // ინტერნეტი არაა: არ გამოვიყვანთ
+    let ok = !!(data && data.user && data.user.id === S.me.id);
+    if(ok && S.me.role === 'admin'){ const r = await sb.rpc('is_admin'); if(!r.error && r.data === false) ok = false; }
+    if(ok) return true;
+  }catch(e){ return true; }
+  if(channel) sb.removeChannel(channel);
+  await sb.auth.signOut();
+  S.me = null; S.pick = null; $('pinForm').hidden = true;
+  showLogin('შესვლა მოძველდა: აირჩიე სახელი და შეიყვანე PIN თავიდან.');
+  return false;
+}
+async function enter(uid){
+  try{ await loadStaff(); }catch(e){ return showLogin(errText(e)); }
+  S.me = S.staff.find(s => s.id === uid) || null;
+  if(!S.me){ await sb.auth.signOut(); return showLogin('შედი თავიდან: აირჩიე სახელი და შეიყვანე PIN.'); }
+  if(!S.me.active){ await sb.auth.signOut(); return showLogin('ეს ანგარიში გათიშულია. მიმართე ადმინს.'); }
+  if(!(await verifyLogin())) return;
+  if(!['mise','clean','market','portions','shifts','att','admin'].includes(S.tab) || (S.tab === 'admin' && !isAdmin())) S.tab = 'mise';
+  $('login').hidden = true; $('app').hidden = false;
+  render();
+  await Promise.all([fetchStructure(), fetchChecks(), fetchNotes(), fetchDayNotes(), fetchMarket(), fetchShifts(), fetchAttendance(), fetchPortions()]);
+  subscribe();
+  if(isAdmin()) cleanupOldPhotos();
+}
+
+// ---------- მონაცემები ----------
+async function fetchStructure(){
+  const [g, i] = await Promise.all([
+    sb.from('groups').select('*').order('sort'),
+    sb.from('items').select('*').order('sort').order('id')
+  ]);
+  if(g.error || i.error) return toast(errText(g.error || i.error));
+  S.groups = g.data; S.items = i.data; render();
+}
+let checksSeq = 0;
+async function fetchChecks(){
+  const day = S.day, seq = ++checksSeq;
+  const {data, error} = await sb.from('checks').select('*').eq('day', day);
+  if(error) return toast(errText(error));
+  if(day !== S.day || seq !== checksSeq) return; // უფრო ახალი პასუხი უკვე მოვიდა ან მოდის
+  const m = {}; for(const c of data) m[c.item_id] = c;
+  // თუ ეს პასუხი პუნქტის შენახვამდე გაიგზავნა, იმ პუნქტზე ძველია: ვტოვებთ რაც უკვე ვიცით
+  for(const id in S.wroteSeq){ if(seq <= S.wroteSeq[id]){ if(S.srv[id]) m[id] = S.srv[id]; else delete m[id]; } }
+  S.srv = {...m};
+  // სანამ პუნქტის ცვლილება იგზავნება, ეკრანზე რჩება ის, რაც ადამიანმა დააჭირა
+  for(const id in S.want){ if(S.checks[id]) m[id] = S.checks[id]; else delete m[id]; }
+  S.checks = m; render();
+  signUrls(data.map(c => c.photo_path).filter(Boolean));
+}
+async function fetchNotes(){
+  const day = S.day;
+  const {data, error} = await sb.from('notes').select('*').eq('day', day);
+  if(error){
+    // ცხრილი ჯერ არ არის (6-notes.sql არ გაშვებულა): ველებს არ ვაჩვენებთ
+    if(/notes|PGRST205|42P01/.test((error.code || '') + ' ' + (error.message || ''))){ S.notesMissing = true; render(); }
+    else toast(errText(error));
+    return;
+  }
+  if(day !== S.day) return;
+  S.notesMissing = false;
+  const m = {}; for(const n of data) m[n.item_id] = n;
+  S.notes = m; render();
+}
+async function saveNote(item, patch, quiet){
+  if(!canEditDay()) return render();
+  const day = S.day, cur = S.notes[item.id] || {};
+  const next = {flag:cur.flag || '', qty:cur.qty || '', ...patch};
+  S.notes[item.id] = {...cur, ...next, item_id:item.id};
+  if(!quiet) render(); // ველიდან გასვლისას არ ვხატავთ თავიდან, რომ შემდეგი შეხება არ დაიკარგოს
+  const q = (!next.flag && !next.qty)
+    ? sb.from('notes').delete().eq('day', day).eq('item_id', item.id)
+    : sb.from('notes').upsert({day, item_id:item.id, flag:next.flag, qty:next.qty, updated_by:S.me.id, updated_at:new Date().toISOString()}, {onConflict:'day,item_id'});
+  const {error} = await q;
+  if(error) toast(errText(error));
+  if(day === S.day) fetchNotes();
+}
+// ---------- შენიშვნები მიზანპლასის ბოლოში ----------
+async function fetchDayNotes(){
+  const day = S.day;
+  const {data, error} = await sb.from('day_notes').select('*').eq('day', day).order('created_at');
+  if(error){
+    if(/day_notes|PGRST205|42P01/.test((error.code || '') + ' ' + (error.message || ''))){ S.dayNotesMissing = true; render(); }
+    else toast(errText(error));
+    return;
+  }
+  if(day !== S.day) return;
+  S.dayNotesMissing = false; S.dayNotes = data; render();
+}
+async function addDayNote(text){
+  const {error} = await sb.from('day_notes').insert({day:S.day, text, created_by:S.me.id});
+  if(error){ toast(errText(error)); return false; }
+  fetchDayNotes(); return true;
+}
+async function removeDayNote(n){
+  if(!confirm('შენიშვნა წაიშალოს?')) return;
+  S.dayNotes = S.dayNotes.filter(x => x.id !== n.id); render();
+  const {error} = await sb.from('day_notes').delete().eq('id', n.id);
+  if(error) toast(errText(error));
+  fetchDayNotes();
+}
+function renderDayNotes(view, can){
+  if(S.dayNotesMissing) return;
+  const card = h('div',{class:'card'}, h('h2',null,'შენიშვნები'));
+  if(!S.dayNotes.length) card.append(h('p',{class:'muted', style:'margin:0 0 4px;font-size:14px'}, can ? 'აქ დაწერე რაც გინდა: რა აკლია, რა დარჩა, რა უნდა იცოდეს შემდეგმა ცვლამ.' : 'ამ დღეს შენიშვნა არ დაწერილა.'));
+  for(const n of S.dayNotes){
+    const own = n.created_by === S.me.id;
+    card.append(h('div',{class:'dn'},
+      h('div',{class:'tx'}, n.text, h('span',{class:'who'}, nameOf(n.created_by) + ' · ' + hhmm(n.created_at))),
+      (isAdmin() || (own && S.day === today())) ? h('button',{class:'del', type:'button', 'aria-label':'შენიშვნის წაშლა', onclick:() => removeDayNote(n)}, '×') : null));
+  }
+  if(can){
+    const key = 'daynote';
+    const ta = h('textarea',{class:'field', 'data-fk':key, maxlength:'1000', rows:'3', placeholder:'დაწერე შენიშვნა…', 'aria-label':'ახალი შენიშვნა',
+      value: S.drafts[key] || ''});
+    ta.addEventListener('input', () => { S.drafts[key] = ta.value; });
+    const btn = h('button',{class:'btn', type:'submit'}, 'დამატება');
+    card.append(h('form',{class:'add', autocomplete:'off', style:'margin-top:10px;flex-direction:column;align-items:stretch', onsubmit:async e => {
+      e.preventDefault();
+      const t = ta.value.trim(); if(!t) return;
+      btn.disabled = true;
+      if(await addDayNote(t)){ delete S.drafts[key]; ta.value = ''; }
+      btn.disabled = false;
+    }}, ta, btn));
+  }
+  view.append(card);
+}
+// ---------- კვირის გრაფიკი: ხედავს ყველა, წერს მხოლოდ ადმინი ----------
+const WEEKDAYS = ['ორშაბათი','სამშაბათი','ოთხშაბათი','ხუთშაბათი','პარასკევი','შაბათი','კვირა'];
+const SHIFT_PRESETS = ['15:00-00:00','15:00-02:00','OFF'];
+const mondayOf = d => shiftDay(d, -((new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7));
+const weekDays = ws => [0,1,2,3,4,5,6].map(i => shiftDay(ws, i));
+const ddmm = d => d.slice(8,10) + '.' + d.slice(5,7);
+const isOff = v => /^off$/i.test((v || '').trim());
+const normShift = v => { v = (v || '').trim().replace(/\s*[-–—]\s*/g, '-'); return isOff(v) ? 'OFF' : v.slice(0, 20); };
+let shiftsSeq = 0;
+async function fetchShifts(){
+  if(!S.week) S.week = mondayOf(today());
+  const ws = S.week, days = weekDays(ws), seq = ++shiftsSeq;
+  // დღევანდელიც მოგვაქვს, რომ ჩანართზე „დღეს …“ ეწეროს
+  const from = days[0] < today() ? days[0] : today(), to = days[6] > today() ? days[6] : today();
+  const {data, error} = await sb.from('shifts').select('*').gte('day', from).lte('day', to);
+  if(error){
+    if(/shifts|PGRST205|42P01/.test((error.code || '') + ' ' + (error.message || ''))){ S.shiftsMissing = true; render(); }
+    else toast(errText(error));
+    return;
+  }
+  if(seq !== shiftsSeq) return;
+  S.shiftsMissing = false;
+  const m = {}; for(const r of data) m[r.day + '|' + r.staff_id] = r.value;
+  S.shifts = m; render();
+}
+async function saveShift(day, staffId, value){
+  const key = day + '|' + staffId, v = normShift(value);
+  if(v === (S.shifts[key] || '')) return;
+  if(v) S.shifts[key] = v; else delete S.shifts[key];
+  const q = v ? sb.from('shifts').upsert({day, staff_id:staffId, value:v, updated_by:S.me.id, updated_at:new Date().toISOString()}, {onConflict:'day,staff_id'})
+              : sb.from('shifts').delete().eq('day', day).eq('staff_id', staffId);
+  const {error} = await q;
+  if(error){ toast(errText(error)); if(/row-level|permission/i.test(error.message || '') && !(await verifyLogin())) return; }
+  fetchShifts();
+}
+async function copyLastWeek(){
+  const prev = weekDays(shiftDay(S.week, -7)), cur = weekDays(S.week);
+  const {data, error} = await sb.from('shifts').select('*').gte('day', prev[0]).lte('day', prev[6]);
+  if(error) return toast(errText(error));
+  if(!data.length) return toast('წინა კვირაში გრაფიკი ცარიელია');
+  const rows = data.map(r => ({day: cur[prev.indexOf(r.day)], staff_id: r.staff_id, value: r.value, updated_by: S.me.id, updated_at: new Date().toISOString()}))
+                   .filter(r => r.day && !S.shifts[r.day + '|' + r.staff_id]);
+  if(!rows.length) return toast('ეს კვირა უკვე შევსებულია');
+  if(!confirm('წინა კვირის გრაფიკი გადმოვიტანო? ' + rows.length + ' ცარიელი უჯრა შეივსება, უკვე ჩაწერილი არ შეიცვლება.')) return;
+  const res = await sb.from('shifts').upsert(rows, {onConflict:'day,staff_id', ignoreDuplicates:true});
+  if(res.error){ toast(errText(res.error)); if(/row-level|permission/i.test(res.error.message || '') && !(await verifyLogin())) return; } else toast('გადმოტანილია, შეამოწმე და შეცვალე საჭიროებისამებრ');
+  fetchShifts();
+}
+function renderShifts(view){
+  if(!S.week) S.week = mondayOf(today());
+  const days = weekDays(S.week), admin = isAdmin(), td = today();
+  const thisWeek = S.week === mondayOf(td);
+  view.append(h('div',{class:'wk'},
+    h('button',{class:'ib', type:'button', 'aria-label':'წინა კვირა', onclick:() => { S.week = shiftDay(S.week, -7); S.shifts = {}; render(); fetchShifts(); }}, '‹'),
+    h('b',null, ddmm(days[0]) + ' – ' + ddmm(days[6]) + (thisWeek ? ' · ეს კვირა' : '')),
+    thisWeek ? null : h('button',{class:'ib', type:'button', onclick:() => { S.week = mondayOf(td); S.shifts = {}; render(); fetchShifts(); }}, 'დღეს'),
+    h('button',{class:'ib', type:'button', 'aria-label':'შემდეგი კვირა', onclick:() => { S.week = shiftDay(S.week, 7); S.shifts = {}; render(); fetchShifts(); }}, '›')));
+  if(S.shiftsMissing){
+    view.append(h('div',{class:'note'}, admin ? 'გრაფიკისთვის ბაზაში ჯერ 10-shifts.sql უნდა გაეშვას.' : 'გრაფიკი ჯერ არ არის მომზადებული.'));
+    return;
+  }
+  const people = S.staff.filter(p => p.active || days.some(d => S.shifts[d + '|' + p.id]));
+  const head = h('tr',null, h('th',{class:'nm'}, ''), days.map((d, i) => h('th',{class: d === td ? 'today' : null}, h('b',null, ddmm(d)), WEEKDAYS[i])));
+  const body = people.map(p => h('tr',{class: p.id === S.me.id ? 'mine' : null},
+    h('td',{class:'nm'}, nameOf(p.id)),
+    days.map(d => {
+      const key = d + '|' + p.id, v = S.shifts[key] || '';
+      if(!admin) return h('td',{class: (d === td ? 'today ' : '') + (isOff(v) ? 'off' : '')}, v || '—');
+      const fk = 'sh' + key, cur = fk in S.shiftDrafts ? S.shiftDrafts[fk] : v;
+      const inp = h('input',{'data-fk':fk, list:'shiftList', maxlength:'20', value:cur, class: isOff(cur) ? 'off' : null, autocomplete:'off', enterkeyhint:'next',
+        'aria-label':nameOf(p.id) + ', ' + ddmm(d) + ' ' + WEEKDAYS[days.indexOf(d)]});
+      inp.addEventListener('input', () => { S.shiftDrafts[fk] = inp.value; inp.classList.toggle('off', isOff(inp.value)); });
+      inp.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); inp.blur(); } });
+      inp.addEventListener('blur', () => { if(S.rendering) return; delete S.shiftDrafts[fk]; saveShift(d, p.id, inp.value); });
+      return h('td',{class:'edit' + (d === td ? ' today' : '')}, inp);
+    })));
+  const wrap = h('div',{class:'shwrap'}, h('table',{class:'sh'}, h('thead',null, head), h('tbody',null, body)));
+  wrap.addEventListener('scroll', () => { S.shScroll = wrap.scrollLeft; });
+  view.append(wrap);
+  // ახალ კვირაზე დღევანდელი სვეტი გამოჩნდეს; განახლებისას გვერდზე გადაწეული ცხრილი არ ხტება
+  if(S.shScrollWeek !== S.week){
+    const th = wrap.querySelector('th.today'), nm = wrap.querySelector('th.nm');
+    wrap.scrollLeft = th && nm ? th.offsetLeft - nm.offsetWidth : 0;
+    S.shScrollWeek = S.week; S.shScroll = wrap.scrollLeft;
+  } else wrap.scrollLeft = S.shScroll || 0;
+  if(admin){
+    const vals = new Set(SHIFT_PRESETS.concat(Object.values(S.shifts)));
+    view.append(h('datalist',{id:'shiftList'}, [...vals].map(v => h('option',{value:v}))));
+    view.append(h('div',{class:'add', style:'margin-top:12px'},
+      h('button',{class:'btn ghost', type:'button', onclick:copyLastWeek}, 'წინა კვირის გადმოტანა')));
+    view.append(h('p',{class:'foot'}, 'ჩაწერე ცვლა (მაგ. 15:00-00:00) ან OFF. ინახება, როცა უჯრიდან გახვალ. ცარიელი უჯრა = წაშლა. გრაფიკს ყველა ხედავს, შეცვლა მხოლოდ ადმინს შეუძლია.'));
+  } else {
+    view.append(h('p',{class:'foot'}, 'გრაფიკს ადმინი ავსებს. შენი სტრიქონი გამოკვეთილია.'));
+  }
+}
+// ---------- დასწრება: მოსვლა / წასვლა, თითო ადამიანს თავისი თვე ----------
+const WD_SHORT = ['ორშ','სამ','ოთხ','ხუთ','პარ','შაბ','კვი'];
+const MONTHS = ['იანვარი','თებერვალი','მარტი','აპრილი','მაისი','ივნისი','ივლისი','აგვისტო','სექტემბერი','ოქტომბერი','ნოემბერი','დეკემბერი'];
+const hasAttTab = () => !!S.me && (isAdmin() || S.me.timesheet !== false);
+const attPeople = () => S.staff.filter(p => p.active && p.timesheet !== false);
+const monthDays = m => { const out = []; for(let d = m + '-01'; d.slice(0,7) === m; d = shiftDay(d, 1)) out.push(d); return out; };
+const shiftMonth = (m, n) => { let [y, mo] = m.split('-').map(Number); mo += n; while(mo < 1){ mo += 12; y--; } while(mo > 12){ mo -= 12; y++; } return y + '-' + String(mo).padStart(2,'0'); };
+const mins = r => r && r.came_at && r.left_at ? Math.max(0, Math.round((Date.parse(r.left_at) - Date.parse(r.came_at)) / 60000)) : 0;
+const hm = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2,'0');
+// ადმინის შეყვანილი დრო (თბილისი, UTC+4). 05:00-მდე = შემდეგი კალენდარული დღე, რადგან სამზარეულოს დღე 05:00-ზე იცვლება
+const tbIso = (day, t) => { if(!t) return null; const d = +t.slice(0,2) < 5 ? shiftDay(day, 1) : day; return d + 'T' + t + ':00+04:00'; };
+function pickAttWho(){
+  if(!isAdmin()) return S.me.id;
+  const ppl = attPeople();
+  if(S.attWho && ppl.some(p => p.id === S.attWho)) return S.attWho;
+  const me = ppl.find(p => p.id === S.me.id);
+  return (me || ppl[0] || {}).id || null;
+}
+let attSeq = 0;
+async function fetchAttendance(){
+  if(!S.me || !hasAttTab()) return;
+  if(!S.month) S.month = today().slice(0,7);
+  S.attWho = pickAttWho();
+  if(!S.attWho) return render();
+  const who = S.attWho, days = monthDays(S.month), seq = ++attSeq;
+  const yest = shiftDay(today(), -1);
+  const from = days[0] < yest ? days[0] : yest, to = days[days.length - 1] > today() ? days[days.length - 1] : today();
+  const [a, sh] = await Promise.all([
+    sb.from('attendance').select('*').eq('staff_id', who).gte('day', from).lte('day', to),
+    sb.from('shifts').select('day,value').eq('staff_id', who).gte('day', days[0]).lte('day', days[days.length - 1])
+  ]);
+  if(a.error){
+    if(/attendance|PGRST205|42P01/.test((a.error.code || '') + ' ' + (a.error.message || ''))){ S.attMissing = true; render(); }
+    else toast(errText(a.error));
+    return;
+  }
+  if(seq !== attSeq || who !== S.attWho) return;
+  S.attMissing = false;
+  const m = {}; for(const r of a.data) m[r.day] = r; S.att = m;
+  const ms = {}; for(const r of (sh.data || [])) ms[r.day] = r.value; S.attShifts = ms;
+  render();
+}
+// ჩაწერის დღეები: თანამშრომელი მხოლოდ თავის დღევანდელს ცვლის,
+// ადმინი ყველასას, არჩეული თვის ნებისმიერ დღეს დღევანდელის ჩათვლით.
+function attEditDays(){
+  const td = today();
+  if(isAdmin()) return monthDays(S.month).filter(d => d <= td).reverse();
+  return S.attWho === S.me.id && S.me.timesheet !== false ? [td] : [];
+}
+function attTabSub(){
+  if(S.attWho !== S.me.id || S.attMissing) return '';
+  const t = S.att[today()];
+  if(t && t.came_at) return hhmm(t.came_at) + '–' + (t.left_at ? hhmm(t.left_at) : '…');
+  return S.me.timesheet !== false ? 'არ ჩაწერილა' : '';
+}
+// საათები 05-დან, რომ ღამის 00–04 ბოლოში იყოს (სამზარეულოს დღე 05:00-ზე იწყება)
+const ATT_HOURS = [...Array(24).keys()].map(i => String((i + 5) % 24).padStart(2,'0'));
+const ATT_MINS = [...Array(12).keys()].map(i => String(i * 5).padStart(2,'0'));
+function timePick(label, val, onChange){
+  const [hh, mm] = val ? val.split(':') : ['', ''];
+  const mins = ATT_MINS.includes(mm) || !mm ? ATT_MINS : ATT_MINS.concat([mm]).sort();
+  const hs = h('select',{class:'field tp', 'aria-label':label + ': საათი'}, h('option',{value:''},'--'), ATT_HOURS.map(x => h('option',{value:x}, x)));
+  const ms = h('select',{class:'field tp', 'aria-label':label + ': წუთი'}, h('option',{value:''},'--'), mins.map(x => h('option',{value:x}, x)));
+  hs.value = hh; ms.value = mm;
+  const fire = () => {
+    if(hs.value && !ms.value) ms.value = '00';
+    if(!hs.value) ms.value = '';
+    onChange(hs.value ? hs.value + ':' + ms.value : '');
+  };
+  hs.addEventListener('change', fire); ms.addEventListener('change', fire);
+  return h('div',{class:'tpw'}, h('span',{class:'tpl'}, label), hs, h('b',null,':'), ms);
+}
+async function saveAtt(who, day, came, left){
+  const p = {p_day:day, p_came:tbIso(day, came), p_left:tbIso(day, left)};
+  if(!p.p_came && p.p_left) return toast('ჯერ მოსვლის დრო აირჩიე'), false;
+  if(p.p_came && p.p_left && Date.parse(p.p_left) <= Date.parse(p.p_came)) return toast('წასვლა მოსვლის შემდეგ უნდა იყოს'), false;
+  if(!p.p_came && !p.p_left && !confirm(ddmm(day) + '-ის ჩანაწერი წაიშალოს?')) return false;
+  S.attBusy = true; render();
+  const {error} = isAdmin() ? await sb.rpc('admin_set_attendance', {p_staff:who, ...p}) : await sb.rpc('my_set_attendance', p);
+  S.attBusy = false;
+  if(error){ toast(errText(error)); if(/row-level|permission/i.test(error.message || '')) await verifyLogin(); render(); return false; }
+  toast(ddmm(day) + ': შენახულია'); S.attDraft = null;
+  fetchAttendance(); return true;
+}
+function renderAttendance(view){
+  const admin = isAdmin();
+  if(!S.month) S.month = today().slice(0,7);
+  S.attWho = pickAttWho();
+  if(S.attMissing){ view.append(h('div',{class:'note'}, admin ? 'დასწრებისთვის ბაზაში ჯერ 12, 13 და 15 SQL ფაილები უნდა გაეშვას.' : 'დასწრება ჯერ არ არის ჩართული.')); return; }
+  if(admin){
+    const ppl = attPeople();
+    if(!ppl.length){ view.append(h('div',{class:'note'}, 'დასწრების აღრიცხვა არავისთვის არ არის ჩართული (ადმინის გვერდი).')); return; }
+    const sel = h('select',{class:'field', 'aria-label':'ვისი დასწრება'}, ppl.map(p => h('option',{value:p.id}, nameOf(p.id) + (p.id === S.me.id ? ' (მე)' : ''))));
+    sel.value = S.attWho;
+    sel.addEventListener('change', () => { S.attWho = sel.value; S.att = {}; S.attShifts = {}; S.attDraft = null; render(); fetchAttendance(); });
+    view.append(h('div',{class:'pick'}, h('label',null,'ვისი:'), sel));
+  }
+  const who = S.staff.find(p => p.id === S.attWho);
+  if(!who) return;
+  const mine = who.id === S.me.id, td = today();
+
+  // ჩაწერის ფორმა: დღე, მოსვლა (სთ:წთ), წასვლა (სთ:წთ)
+  const eDays = attEditDays();
+  if(eDays.length){
+    if(!eDays.includes(S.attDay)) S.attDay = eDays[0];
+    const day = S.attDay, r = S.att[day] || {};
+    const saved = {came: r.came_at ? hhmm(r.came_at) : '', left: r.left_at ? hhmm(r.left_at) : ''};
+    const dr = S.attDraft && S.attDraft.day === day && S.attDraft.who === who.id && S.attDraft.touched ? S.attDraft : (S.attDraft = {day, who:who.id, ...saved});
+    const dsel = h('select',{class:'field', 'aria-label':'დღე'}, eDays.map(d => h('option',{value:d}, ddmm(d) + ' ' + WD_SHORT[(new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7] + (d === td ? ' · დღეს' : d === shiftDay(td, -1) ? ' · გუშინ' : ''))));
+    dsel.value = day;
+    dsel.addEventListener('change', () => { S.attDay = dsel.value; S.attDraft = null; render(); });
+    const changed = dr.came !== saved.came || dr.left !== saved.left;
+    const m = dr.came && dr.left ? Math.round((Date.parse(tbIso(day, dr.left)) - Date.parse(tbIso(day, dr.came))) / 60000) : 0;
+    view.append(h('div',{class:'card clock'},
+      h('div',{class:'pick', style:'margin:0'}, h('label',null, mine ? 'დღე:' : nameOf(who.id) + ', დღე:'), dsel),
+      S.attShifts[day] ? h('div',{class:'st muted', style:'font-size:13px'}, 'გრაფიკით: ' + S.attShifts[day]) : null,
+      timePick('მოსვლა', dr.came, v => { dr.came = v; dr.touched = true; render(); }),
+      timePick('წასვლა', dr.left, v => { dr.left = v; dr.touched = true; render(); }),
+      h('div',{class:'st'}, m > 0 ? ['სულ ', h('b',null, hm(m) + ' სთ')] : m < 0 ? h('span',{style:'color:var(--bad)'}, 'წასვლა მოსვლის შემდეგ უნდა იყოს') : h('span',{class:'muted'}, dr.came ? 'წასვლა შეგიძლია მოგვიანებით ჩაწერო' : 'აირჩიე საათი და წუთი')),
+      h('button',{class:'btn big', type:'button', disabled:S.attBusy || !changed || m < 0, onclick:() => saveAtt(who.id, day, dr.came, dr.left)}, S.attBusy ? 'ინახება…' : changed ? 'შენახვა' : 'შენახულია')));
+  }
+
+  // თვის გადართვა
+  const [y, mo] = S.month.split('-').map(Number);
+  const thisMonth = S.month === td.slice(0,7);
+  view.append(h('div',{class:'wk'},
+    h('button',{class:'ib', type:'button', 'aria-label':'წინა თვე', onclick:() => { S.month = shiftMonth(S.month, -1); S.att = {}; S.attDraft = null; render(); fetchAttendance(); }}, '‹'),
+    h('b',null, MONTHS[mo - 1] + ' ' + y + (mine ? '' : ' · ' + nameOf(who.id))),
+    thisMonth ? null : h('button',{class:'ib', type:'button', onclick:() => { S.month = td.slice(0,7); S.att = {}; S.attDraft = null; render(); fetchAttendance(); }}, 'ახლა'),
+    h('button',{class:'ib', type:'button', 'aria-label':'შემდეგი თვე', disabled:thisMonth, onclick:() => { S.month = shiftMonth(S.month, 1); S.att = {}; S.attDraft = null; render(); fetchAttendance(); }}, '›')));
+
+  // თვის ცხრილი (სანახავად; ჩასაწერად დღეზე შეეხე)
+  const days = monthDays(S.month);
+  let total = 0, present = 0, missing = 0;
+  const half = [{mins:0, days:0}, {mins:0, days:0}]; // 1–15 და 16–თვის ბოლო
+  const rows = days.map(d => {
+    const r = S.att[d], future = d > td, dow = (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7;
+    const mm = mins(r); total += mm; if(r && r.came_at) present++;
+    const hp = half[+d.slice(8,10) <= 15 ? 0 : 1]; hp.mins += mm; if(r && r.came_at) hp.days++;
+    const forgot = r && r.came_at && !r.left_at && d < shiftDay(td, -1);
+    if(forgot) missing++;
+    const ed = r && r.edited_by && r.edited_by !== who.id ? h('span',{class:'ed', title:'ადმინმა შეასწორა'}, '✎') : null;
+    const can = eDays.includes(d);
+    return h('tr',{class:(d === S.attDay && can ? 'mine sel' : d === td ? 'mine' : '') + (can ? ' tap' : ''),
+      onclick: can ? () => { S.attDay = d; S.attDraft = null; render(); window.scrollTo({top:0, behavior:'smooth'}); } : null},
+      h('td',{class:'nm' + (d === td ? ' today' : '') + (future ? ' fut' : '')}, ddmm(d) + ' ' + WD_SHORT[dow]),
+      h('td',{class:(isOff(S.attShifts[d]) ? 'off' : '') + (future ? ' fut' : '')}, S.attShifts[d] || '—'),
+      h('td',null, r && r.came_at ? hhmm(r.came_at) : '—'),
+      h('td',{class: forgot ? 'miss' : null, title: forgot ? 'წასვლა არ ჩაწერილა' : null}, forgot ? 'აკლია' : r && r.left_at ? hhmm(r.left_at) : '—', ed),
+      h('td',{class: future ? 'fut' : null}, mm ? hm(mm) : '—'));
+  });
+  const head = h('tr',null, h('th',{class:'nm'}, 'დღე'), h('th',null,'გრაფიკი'), h('th',null,'მოვიდა'), h('th',null,'წავიდა'), h('th',null,'საათი'));
+  view.append(h('div',{class:'shwrap'}, h('table',{class:'sh att'}, h('thead',null, head), h('tbody',null, rows))));
+  const last = days[days.length - 1].slice(8,10);
+  const sumRow = (label, x, strong) => h('div',{class:'stat' + (strong ? ' sum' : '')}, h('span',null, label), h('span',{class:'muted'}, x.days + ' დღე'), h('b',null, hm(x.mins) + ' სთ'));
+  view.append(h('div',{class:'card sums'}, h('h2',null, 'საათების ჯამი · ' + MONTHS[mo - 1]),
+    sumRow('1 – 15', half[0]),
+    sumRow('16 – ' + last, half[1]),
+    sumRow('სულ თვეში', {mins:total, days:present}, true),
+    missing ? h('div',{class:'stat', style:'color:var(--bad)'}, h('span',null, missing + ' დღეს წასვლა აკლია: ამ დღის საათები ჯამში არ ითვლება, სანამ წასვლა არ ჩაიწერება')) : null));
+  view.append(h('p',{class:'foot'}, admin
+    ? 'აირჩიე დღე (ან შეეხე ცხრილში), საათი და წუთი, მერე „შენახვა“. 05:00-მდე დრო წინა დღის ღამის ცვლას ეკუთვნის. ორივე ცარიელი = ჩანაწერის წაშლა. ✎ = ადმინმა შეასწორა.'
+    : 'ჩაწერე დღევანდელი მოსვლა და წასვლა: საათი და წუთი, მერე „შენახვა“. შეცვლა მხოლოდ დღეს შეგიძლია, სხვა დღისთვის მიმართე ადმინს. 05:00-მდე დრო დღევანდელ ღამის ცვლას ეკუთვნის. ✎ = ადმინმა შეასწორა.'));
+}
+async function fetchMarket(){
+  const {data, error} = await sb.from('market').select('*').order('created_at');
+  if(error) return toast(errText(error));
+  S.market = data; render();
+}
+async function signUrls(paths){
+  if(Date.now() - S.urlsAt > 50*60e3){ S.urls = {}; S.urlsAt = Date.now(); }
+  const need = paths.filter(p => !S.urls[p]);
+  if(!need.length) return;
+  const {data} = await sb.storage.from('photos').createSignedUrls(need, 3600);
+  for(const d of (data || [])) if(d.signedUrl && d.path) S.urls[d.path] = d.signedUrl;
+  render();
+}
+let channel = null; const timers = {};
+function later(key, fn){ clearTimeout(timers[key]); timers[key] = setTimeout(fn, 300); }
+function subscribe(){
+  if(channel) sb.removeChannel(channel);
+  channel = sb.channel('kitchen')
+    .on('postgres_changes', {event:'*', schema:'public', table:'checks'}, () => later('c', fetchChecks))
+    .on('postgres_changes', {event:'*', schema:'public', table:'market'}, () => later('m', fetchMarket))
+    .on('postgres_changes', {event:'*', schema:'public', table:'notes'},  () => later('n', fetchNotes))
+    .on('postgres_changes', {event:'*', schema:'public', table:'day_notes'}, () => later('d', fetchDayNotes))
+    .on('postgres_changes', {event:'*', schema:'public', table:'shifts'}, () => later('s', fetchShifts))
+    .on('postgres_changes', {event:'*', schema:'public', table:'attendance'}, () => later('a', fetchAttendance))
+    .on('postgres_changes', {event:'*', schema:'public', table:'portions'}, () => later('p', fetchPortions))
+    .on('postgres_changes', {event:'*', schema:'public', table:'items'},  () => later('i', fetchStructure))
+    .subscribe(status => { S.live = status === 'SUBSCRIBED'; $('liveDot').className = 'dot' + (S.live ? ' ok' : ''); });
+}
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState !== 'visible' || !S.me) return;
+  if(S.day !== today() && lastToday !== today()){ lastToday = today(); S.day = today(); }
+  verifyLogin().then(ok => { if(ok){ fetchChecks(); fetchNotes(); fetchDayNotes(); fetchMarket(); fetchShifts(); fetchAttendance(); fetchPortions(); } });
+});
+
+// ---------- ფოტო ----------
+function takePhoto(){
+  return new Promise(res => {
+    const inp = $('camera'); inp.value = '';
+    inp.onchange = () => res(inp.files[0] || null);
+    inp.oncancel = () => res(null);
+    inp.click();
+  });
+}
+async function compress(file){
+  try{
+    const bmp = await createImageBitmap(file, {imageOrientation:'from-image'});
+    const sc = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width*sc); c.height = Math.round(bmp.height*sc);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.72));
+    return blob || file;
+  }catch(e){ return file; }
+}
+async function uploadPhoto(file, key){
+  const blob = await compress(file);
+  const path = S.day + '/' + key + '_' + Date.now() + '.jpg';
+  const {error} = await sb.storage.from('photos').upload(path, blob, {contentType: blob.type || 'image/jpeg'});
+  if(error){ toast('ფოტო ვერ აიტვირთა: ' + errText(error)); return null; }
+  return path;
+}
+function viewPhoto(path, caption){
+  const url = S.urls[path]; if(!url) return;
+  const v = h('div',{class:'viewer', onclick:() => v.remove()}, h('img',{src:url, alt:caption}), h('div',null,caption), h('div',{class:'muted'},'დახურვისთვის შეეხე'));
+  $('overlay').append(v);
+}
+
+// ---------- მონიშვნა ----------
+// + = გაკეთდა (მწვანე), − = არ არის / პრობლემაა (წითელი). იგივე ღილაკი მეორედ: ნიშანი იხსნება
+const stOf = c => c ? (c.status || '+') : '';
+async function getPhoto(item){
+  render();
+  const f = await takePhoto();
+  if(!f) return null;
+  S.busy.add(item.id); render();
+  const photo = await uploadPhoto(f, item.id);
+  if(!photo){ S.busy.delete(item.id); render(); }
+  return photo;
+}
+// ეკრანი იცვლება მაშინვე; ბაზაში თითო პუნქტზე ერთდროულად მხოლოდ ერთი მოთხოვნა მიდის,
+// და იგზავნება ბოლო დაჭერილი მდგომარეობა. ასე სწრაფი დაჭერები არ იკარგება და არ ხტება.
+async function onMark(item, st){
+  const c = S.checks[item.id];
+  if(!canEditDay() || S.busy.has(item.id)) return render();
+  if(c && c.done_by !== S.me.id && !isAdmin()){ toast('მონიშნა ' + nameOf(c.done_by) + '-მ, მხოლოდ მას ან ადმინს შეუძლია შეცვლა'); return render(); }
+  const next = stOf(c) === st ? '' : st;
+  let photo = null;
+  if(next === '+' && item.photo_required && !(c && c.photo_path)){
+    photo = await getPhoto(item); if(!photo) return;
+    S.busy.delete(item.id);
+  }
+  const now = new Date().toISOString();
+  if(next) S.checks[item.id] = {...(c || {item_id:item.id, done_by:S.me.id}), status:next, done_at:now, ...(photo ? {photo_path:photo} : {})};
+  else delete S.checks[item.id];
+  const w = S.want[item.id] || (S.want[item.id] = {v:0});
+  w.v++; w.status = next; w.day = S.day; if(photo) w.photo = photo;
+  render();
+  syncItem(item.id);
+}
+const syncing = new Set();
+async function syncItem(id){
+  if(syncing.has(id)) return; // უკვე იგზავნება; ციკლი თვითონ აიღებს ბოლო მდგომარეობას
+  syncing.add(id);
+  try{
+    while(S.want[id]){
+      const w = S.want[id], v = w.v, want = w.status, photo = w.photo || null, day = w.day;
+      const row = S.srv[id];
+      let res = {error:null}, gone = null;
+      if(!want){
+        if(row){ res = await sb.from('checks').delete().eq('id', row.id); if(!res.error){ gone = row; if(day === S.day) delete S.srv[id]; } }
+      } else if(!row){
+        res = await sb.from('checks').insert({day, item_id:id, photo_path:photo, status:want}).select().single();
+        if(!res.error && res.data && day === S.day) S.srv[id] = res.data;
+      } else if(row.status !== want || (photo && row.photo_path !== photo)){
+        const patch = {status:want, done_at:new Date().toISOString()}; if(photo) patch.photo_path = photo;
+        res = await sb.from('checks').update(patch).eq('id', row.id).select().single();
+        if(!res.error && res.data && day === S.day) S.srv[id] = res.data;
+      }
+      if(!res.error && day === S.day) S.wroteSeq[id] = checksSeq;
+      if(res.error){
+        delete S.want[id];
+        toast(res.error.code === '23505' ? 'ეს პუნქტი სხვამ უკვე მონიშნა' : res.error.code === 'PGRST116' ? 'ეს ნიშანი უკვე შეცვლილია, სია განახლდა' : errText(res.error));
+        if(photo && !(S.srv[id] && S.srv[id].photo_path === photo)) sb.storage.from('photos').remove([photo]);
+        fetchChecks();
+        break;
+      }
+      if(gone && gone.photo_path) sb.storage.from('photos').remove([gone.photo_path]);
+      if(S.want[id] && S.want[id].v === v){
+        delete S.want[id];
+        if(day === S.day){ if(S.srv[id]) S.checks[id] = S.srv[id]; else delete S.checks[id]; render(); }
+      }
+    }
+  } finally { syncing.delete(id); }
+}
+async function addPhotoTo(item){
+  const c = S.srv[item.id]; if(!c || !c.id || S.want[item.id]) return;
+  const f = await takePhoto(); if(!f) return;
+  S.busy.add(item.id); render();
+  const photo = await uploadPhoto(f, item.id);
+  if(photo){
+    const {error} = await sb.from('checks').update({photo_path:photo}).eq('id', c.id);
+    if(error) toast(errText(error));
+    else if(c.photo_path) sb.storage.from('photos').remove([c.photo_path]);
+  }
+  S.busy.delete(item.id); fetchChecks();
+}
+
+// ---------- ბაზარი ----------
+async function addMarket(name, qty){
+  const {error} = await sb.from('market').insert({name, qty});
+  if(error) toast(errText(error)); fetchMarket();
+}
+async function toggleMarket(m, on){
+  const patch = on ? {done:true, done_by:S.me.id, done_at:new Date().toISOString()} : {done:false, done_by:null, done_at:null};
+  Object.assign(m, patch); render();
+  const {error} = await sb.from('market').update(patch).eq('id', m.id);
+  if(error) toast(errText(error)); fetchMarket();
+}
+async function removeMarket(ids){
+  S.market = S.market.filter(m => !ids.includes(m.id)); render();
+  const {error} = await sb.from('market').delete().in('id', ids);
+  if(error) toast(errText(error)); fetchMarket();
+}
+
+// ---------- ჩვენება ----------
+function sectionGroups(sec){
+  return S.groups.filter(g => g.section === sec).map(g => ({...g, items:S.items.filter(i => i.grp === g.key && i.active)}));
+}
+function counts(sec){
+  if(sec === 'market') return [S.market.filter(m => m.done).length, S.market.length];
+  let d = 0, t = 0;
+  for(const g of sectionGroups(sec)) for(const it of g.items){ t++; if(stOf(S.checks[it.id]) === '+') d++; }
+  return [d, t];
+}
+function render(){
+  if($('app').hidden) return;
+  const isToday = S.day === today();
+  $('meName').textContent = S.me.name + (isAdmin() ? ' · ადმინი' : '');
+  $('dayLabel').textContent = dayText(S.day) + (isToday ? ' · დღეს' : '');
+  $('todayBtn').hidden = isToday; $('nextDay').disabled = isToday;
+  const tabs = $('tabs'), keepScroll = tabs.scrollLeft; tabs.textContent = '';
+  const list = TABS.concat([['portions','პორციები'], ['shifts','გრაფიკი']], hasAttTab() ? [['att','დასწრება']] : [], isAdmin() ? [['admin','ადმინი']] : []);
+  if(S.tab === 'att' && !hasAttTab()) S.tab = 'mise';
+  $('dayBar').hidden = S.tab === 'shifts' || S.tab === 'att' || S.tab === 'portions';
+  const scrollTab = S.lastTab !== S.tab; S.lastTab = S.tab;
+  for(const [k, label] of list){
+    let sub = '';
+    if(k === 'market'){ const [d,n] = counts(k); sub = n ? (n-d) + ' საყიდელი' : 'ცარიელია'; }
+    else if(k === 'att'){ sub = attTabSub(); }
+    else if(k === 'portions'){ sub = S.portions.length ? S.portions.length + ' კერძი' : ''; }
+    else if(k === 'shifts'){ const v = S.shifts[today() + '|' + S.me.id]; sub = v ? 'დღეს ' + v : ''; }
+    else if(k !== 'admin'){ const [d,n] = counts(k); sub = d + '/' + n; }
+    tabs.append(h('button',{class:'tab', role:'tab', 'aria-selected':String(S.tab === k), onclick:() => { S.tab = k; ls.set('ck:tab', k); render(); }}, label, sub ? h('small',null,sub) : null));
+  }
+  // ჩანართი თუ ეკრანს გარეთაა (ბევრი ჩანართი პატარა ეკრანზე), გამოჩნდეს
+  tabs.scrollLeft = keepScroll; // თავიდან დახატვისას ჩანართები არ ხტება მარცხნივ
+  if(scrollTab){ const a = tabs.querySelector('[aria-selected="true"]'); if(a && (a.offsetLeft < tabs.scrollLeft || a.offsetLeft + a.offsetWidth > tabs.scrollLeft + tabs.clientWidth)) tabs.scrollLeft = a.offsetLeft - 16; }
+  const ae = document.activeElement, fk = ae && ae.dataset ? ae.dataset.fk : null;
+  const sel = fk ? [ae.selectionStart, ae.selectionEnd] : null;
+  const view = $('view');
+  S.rendering = true;
+  view.textContent = '';
+  if(S.tab === 'market') renderMarket(view);
+  else if(S.tab === 'admin') renderAdmin(view);
+  else if(S.tab === 'shifts') renderShifts(view);
+  else if(S.tab === 'att') renderAttendance(view);
+  else if(S.tab === 'portions') renderPortions(view);
+  else renderChecks(view);
+  S.rendering = false;
+  if(fk){ const el = view.querySelector('[data-fk="' + fk + '"]'); if(el){ el.focus({preventScroll:true}); try{ el.setSelectionRange(sel[0], sel[1]); }catch(e){} } }
+}
+
+function renderChecks(view){
+  const can = canEditDay();
+  if(!S.items.length){ view.append(h('p',{class:'muted'},'იტვირთება…')); return; }
+  view.append(h('div',{class:'bar'},
+    h('label',{class:'only'}, h('input',{type:'checkbox', checked:S.onlyLeft, onchange:e => { S.onlyLeft = e.target.checked; render(); }}), 'მხოლოდ დარჩენილი')));
+  if(!can) view.append(h('div',{class:'note'},'ეს წინა დღის ჩანაწერია, მხოლოდ სანახავად.'));
+  const [d, n] = counts(S.tab);
+  const bar = h('span'); bar.style.width = (n ? Math.round(d/n*100) : 0) + '%';
+  view.append(h('div',{class:'progress'}, bar));
+  for(const g of sectionGroups(S.tab)){
+    const done = g.items.filter(it => stOf(S.checks[it.id]) === '+').length;
+    const rows = S.onlyLeft ? g.items.filter(it => stOf(S.checks[it.id]) !== '+') : g.items;
+    const det = h('details',{class:'grp', open:!S.closed.has(g.key)},
+      h('summary',null, h('span',null,g.title), h('span',{class:'pill' + (done === g.items.length ? ' done' : '')}, done + '/' + g.items.length)));
+    det.addEventListener('toggle', () => { det.open ? S.closed.delete(g.key) : S.closed.add(g.key); });
+    if(!rows.length) det.append(h('div',{class:'empty'}, g.items.length ? 'ყველაფერი გაკეთდა' : 'პუნქტები არ არის'));
+    for(const it of rows){
+      const c = S.checks[it.id], busy = S.busy.has(it.id);
+      const mine = c && c.done_by === S.me.id;
+      const st = stOf(c);
+      const pmBtn = (v, cls, sign, label) => h('button',{type:'button', class:cls + (st === v ? ' on' : ''), 'aria-pressed':String(st === v),
+        'aria-label':label + ': ' + it.name, disabled:!can || busy, onclick:() => onMark(it, v)}, sign);
+      const label = h('div',{class:'lab'}, h('div',{class:'pm'}, pmBtn('+', 'p', '+', 'გაკეთდა'), pmBtn('-', 'm', '−', 'არ არის')),
+        h('span',{class:'nm'}, it.name, it.photo_required && st !== '+' ? h('span',{class:'cam', title:'ფოტო სავალდებულოა'}, camIcon(16)) : null));
+      let side = null;
+      if(busy) side = h('span',{class:'spin'},'ფოტო იტვირთება…');
+      else if(c) side = h('span',{class:'by'}, nameOf(c.done_by), h('br'), c.pending ? '…' : hhmm(c.done_at));
+      let photo = null;
+      if(c && c.photo_path){
+        const url = S.urls[c.photo_path];
+        photo = url ? h('img',{class:'thumb', src:url, alt:'ფოტო', loading:'lazy', onclick:() => viewPhoto(c.photo_path, it.name + ' · ' + nameOf(c.done_by) + ' · ' + hhmm(c.done_at))})
+                    : h('span',{class:'thumb'});
+      } else if(c && c.id && (mine || isAdmin()) && can && !busy){
+        photo = h('button',{class:'iconbtn', type:'button', 'aria-label':'ფოტოს დამატება', onclick:() => addPhotoTo(it)}, camIcon());
+      }
+      const ex = S.tab === 'mise' && !S.notesMissing ? noteControls(it, can) : null;
+      det.append(h('div',{class:'row' + (st === '+' ? ' plus' : st === '-' ? ' minus' : '') + (ex ? ' wrap' : '')}, label, side, photo, ex));
+    }
+    view.append(det);
+  }
+  if(S.tab === 'mise') renderDayNotes(view, can);
+  view.append(h('p',{class:'foot'}, '+ გაკეთდა, − არ არის. იგივე ღილაკზე მეორედ დაჭერა ნიშანს ხსნის. სია ყოველდღე თავიდან იწყება, დღე იცვლება დილის 05:00-ზე. ნიშნის შეცვლა შეუძლია მხოლოდ იმას, ვინც დასვა, ან ადმინს.'));
+}
+
+// მიზანპლასის რიგის ბოლოში: ! / ? ნიშანი და თავისუფალი ველი (პორცია, გრამი…)
+function noteControls(it, can){
+  const n = S.notes[it.id] || {}, flag = n.flag || '', qty = n.qty || '';
+  if(!can){
+    if(!flag && !qty) return null;
+    return h('div',{class:'ex'}, flag ? h('span',{class:'fl on ' + (flag === '!' ? 'bang' : 'ask'), style:'display:grid;place-items:center'}, flag) : null,
+      qty ? h('span',{class:'amt-ro'}, qty) : null);
+  }
+  const btn = (f, cls, label) => h('button',{type:'button', class:'fl ' + cls + (flag === f ? ' on' : ''), 'aria-pressed':String(flag === f), 'aria-label':label + ': ' + it.name,
+    onclick:() => saveNote(it, {flag: flag === f ? '' : f})}, f);
+  const key = 'amt' + it.id;
+  const amt = h('input',{class:'field amt', 'data-fk':key, maxlength:'30', placeholder:'რაოდ.', enterkeyhint:'done', autocomplete:'off',
+    'aria-label':'რაოდენობა: ' + it.name, value: key in S.drafts ? S.drafts[key] : qty});
+  amt.addEventListener('input', () => { S.drafts[key] = amt.value; });
+  amt.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); amt.blur(); } });
+  amt.addEventListener('blur', () => {
+    if(S.rendering) return;
+    const v = amt.value.trim(); delete S.drafts[key];
+    if(v !== ((S.notes[it.id] || {}).qty || '')) saveNote(it, {qty:v}, true);
+  });
+  return h('div',{class:'ex'}, btn('!', 'bang', 'ძახილის ნიშანი'), btn('?', 'ask', 'კითხვის ნიშანი'), amt);
+}
+function renderMarket(view){
+  const box = h('details',{class:'grp', open:true}, h('summary',null, h('span',null,'საყიდელი'),
+    h('span',{class:'pill' + (S.market.length && S.market.every(m => m.done) ? ' done' : '')}, S.market.filter(m => m.done).length + '/' + S.market.length)));
+  if(!S.market.length) box.append(h('div',{class:'empty'},'სია ცარიელია. ქვემოთ ჩაწერე რა არის საყიდელი.'));
+  const sorted = S.market.slice().sort((a,b) => (a.done - b.done) || String(a.created_at).localeCompare(String(b.created_at)));
+  for(const m of sorted){
+    const cb = h('input',{type:'checkbox', id:'mk'+m.id, checked:m.done});
+    cb.addEventListener('change', () => toggleMarket(m, cb.checked));
+    box.append(h('div',{class:'row' + (m.done ? ' on' : '')},
+      h('label',{for:'mk'+m.id}, cb, h('span',{class:'nm'}, m.name), m.qty ? h('span',{class:'qty'}, m.qty) : null),
+      m.done ? h('span',{class:'by'}, nameOf(m.done_by), h('br'), hhmm(m.done_at)) : h('span',{class:'by muted'}, nameOf(m.created_by)),
+      h('button',{class:'del', type:'button', 'aria-label':'წაშლა', onclick:() => removeMarket([m.id])}, '×')));
+  }
+  view.append(box);
+  const name = h('input',{class:'field', maxlength:'80', placeholder:'პროდუქტი, მაგ. პომიდორი', 'aria-label':'პროდუქტი'});
+  const qty = h('input',{class:'field q', maxlength:'20', placeholder:'რაოდენობა', 'aria-label':'რაოდენობა'});
+  view.append(h('form',{class:'add', autocomplete:'off', onsubmit:e => { e.preventDefault(); const n = name.value.trim(); if(!n) return; addMarket(n, qty.value.trim()); name.value = ''; qty.value = ''; name.focus(); }},
+    name, qty, h('button',{class:'btn', type:'submit'},'დამატება')));
+  const bought = S.market.filter(m => m.done);
+  if(bought.length) view.append(h('div',{class:'add'}, h('button',{class:'btn ghost', type:'button', onclick:() => removeMarket(bought.map(m => m.id))}, 'ნაყიდის წაშლა სიიდან (' + bought.length + ')')));
+  view.append(h('p',{class:'foot'},'ბაზრის სია დღეების მიხედვით არ ნულდება. ჩანაწერის დამატება და წაშლა ყველას შეუძლია.'));
+}
+
+// ---------- პორციები ----------
+let portionsSeq = 0;
+async function fetchPortions(){
+  const seq = ++portionsSeq;
+  const {data, error} = await sb.from('portions').select('*').order('sort').order('id');
+  if(error){
+    if(/portions|PGRST205|42P01/.test((error.code || '') + ' ' + (error.message || ''))){ S.portionsMissing = true; render(); }
+    else toast(errText(error));
+    return;
+  }
+  if(seq !== portionsSeq) return;
+  S.portionsMissing = false; S.portions = data; render();
+}
+const porNorm = t => (t || '').toLocaleLowerCase('ka').replace(/\s+/g, ' ').trim();
+function porStart(d){
+  S.porEdit = d ? {id:d.id, name:d.name, items:(d.items || []).map(x => ({n:x.n || '', a:x.a || ''}))} : {id:null, name:'', items:[{n:'', a:''}]};
+  if(d) S.porOpen.add(d.id);
+  render();
+  const el = document.querySelector('[data-fk="pen"]'); if(el && !d) el.focus();
+}
+function porDirty(){
+  const e = S.porEdit; if(!e) return false;
+  const d = S.portions.find(x => x.id === e.id);
+  const clean = it => it.filter(x => x.n.trim() || x.a.trim()).map(x => ({n:x.n.trim(), a:x.a.trim()}));
+  return !d ? !!(e.name.trim() || clean(e.items).length) : e.name.trim() !== d.name || JSON.stringify(clean(e.items)) !== JSON.stringify(d.items || []);
+}
+async function porSave(){
+  const e = S.porEdit, name = e.name.trim().replace(/\s+/g, ' ');
+  const items = e.items.map(x => ({n:x.n.trim().replace(/\s+/g, ' '), a:x.a.trim()})).filter(x => x.n || x.a);
+  if(!name) return toast('კერძის სახელი ჩაწერე');
+  if(items.some(x => !x.n)) return toast('ინგრედიენტს სახელი აკლია');
+  S.porBusy = true; render();
+  const row = {name, items, updated_at:new Date().toISOString()};
+  const res = e.id == null
+    ? await sb.from('portions').insert({...row, sort:Math.max(0, ...S.portions.map(x => x.sort || 0)) + 1}).select().single()
+    : await sb.from('portions').update(row).eq('id', e.id).select().single();
+  S.porBusy = false;
+  if(res.error){ toast(errText(res.error)); if(/row-level|permission/i.test(res.error.message || '')) await verifyLogin(); render(); return; }
+  toast(name + ': შენახულია');
+  S.porEdit = null; S.porOpen.add(res.data.id);
+  const i = S.portions.findIndex(x => x.id === res.data.id);
+  if(i >= 0) S.portions[i] = res.data; else S.portions.push(res.data);
+  render(); fetchPortions();
+}
+async function porDelete(d){
+  if(!confirm('„' + d.name + '“ წაიშალოს? ამას ვეღარ დააბრუნებ.')) return;
+  S.porBusy = true; render();
+  const {error} = await sb.from('portions').delete().eq('id', d.id);
+  S.porBusy = false;
+  if(error){ toast(errText(error)); render(); return; }
+  toast(d.name + ': წაიშალა');
+  S.porEdit = null; S.portions = S.portions.filter(x => x.id !== d.id); render(); fetchPortions();
+}
+function porEditor(){
+  const e = S.porEdit;
+  const inp = (fk, val, ph, max, cls, set) => {
+    const el = h('input',{class:'field' + (cls ? ' ' + cls : ''), 'data-fk':fk, maxlength:max, placeholder:ph, 'aria-label':ph, autocomplete:'off', value:val});
+    el.addEventListener('input', () => set(el.value));
+    return el;
+  };
+  const rows = e.items.map((x, i) => h('div',{class:'pr'},
+    inp('pin' + i, x.n, 'ინგრედიენტი', '120', null, v => { x.n = v; }),
+    inp('pia' + i, x.a, 'რაოდ., მაგ. 130გრ', '40', 'pa', v => { x.a = v; }),
+    h('button',{class:'ib', type:'button', 'aria-label':'ინგრედიენტის წაშლა', onclick:() => { e.items.splice(i, 1); render(); }}, '×')));
+  const d = S.portions.find(x => x.id === e.id);
+  return h('div',{class:'pedit', style:'padding:12px 14px;border-top:1px solid var(--line)'},
+    inp('pen', e.name, 'კერძის სახელი', '120', null, v => { e.name = v; }),
+    rows,
+    h('button',{class:'btn ghost', type:'button', onclick:() => { e.items.push({n:'', a:''}); render(); const el = document.querySelector('[data-fk="pin' + (e.items.length - 1) + '"]'); if(el) el.focus(); }}, '+ ინგრედიენტი'),
+    h('div',{class:'row2'},
+      h('button',{class:'btn', type:'button', disabled:S.porBusy, onclick:porSave}, S.porBusy ? 'ინახება…' : 'შენახვა'),
+      h('button',{class:'btn ghost', type:'button', onclick:() => { if(porDirty() && !confirm('ცვლილებები არ შეინახება. გავაუქმო?')) return; S.porEdit = null; render(); }}, 'გაუქმება')),
+    d ? h('button',{class:'btn bad', type:'button', disabled:S.porBusy, onclick:() => porDelete(d)}, 'კერძის წაშლა') : null);
+}
+function renderPortions(view){
+  const admin = isAdmin();
+  if(S.portionsMissing){ view.append(h('div',{class:'note'}, admin ? 'პორციებისთვის ბაზაში ჯერ 16-portions.sql უნდა გაეშვას.' : 'პორციები ჯერ არ არის დამატებული.')); return; }
+  const q = h('input',{class:'field', type:'search', 'data-fk':'porq', placeholder:'ძებნა: კერძი ან ინგრედიენტი', 'aria-label':'ძებნა', autocomplete:'off', value:S.porQ});
+  q.addEventListener('input', () => { S.porQ = q.value; render(); });
+  view.append(h('div',{class:'porbar'}, q,
+    admin ? h('button',{class:'btn', type:'button', disabled:!!(S.porEdit && S.porEdit.id == null), onclick:() => { if(S.porEdit && porDirty() && !confirm('ცვლილებები არ შეინახება. გავაგრძელო?')) return; porStart(null); }}, '+ ახალი კერძი') : null));
+  if(admin && S.porEdit && S.porEdit.id == null) view.append(h('div',{class:'card', style:'padding:0;overflow:hidden'}, h('div',{style:'padding:12px 14px;font-weight:600'}, 'ახალი კერძი'), porEditor()));
+  const nq = porNorm(S.porQ);
+  let shown = 0;
+  for(const d of S.portions){
+    const items = d.items || [];
+    const nameHit = !nq || porNorm(d.name).includes(nq);
+    const hits = nq ? items.map(x => porNorm(x.n).includes(nq)) : [];
+    if(nq && !nameHit && !hits.some(Boolean)) continue;
+    shown++;
+    const editing = admin && S.porEdit && S.porEdit.id === d.id;
+    const box = h('details',{class:'grp por', open: editing || !!nq || S.porOpen.has(d.id)},
+      h('summary',{onclick:() => { if(box.open) S.porOpen.delete(d.id); else S.porOpen.add(d.id); }}, h('span',null, d.name), h('span',{class:'pill'}, items.length + ' ინგ.')));
+    if(editing) box.append(porEditor());
+    else {
+      if(!items.length) box.append(h('div',{class:'empty'}, 'ინგრედიენტები არ არის ჩაწერილი.'));
+      items.forEach((x, i) => box.append(h('div',{class:'ing' + (hits[i] ? ' hit' : '')}, h('span',null, x.n), h('b',null, x.a || '—'))));
+      if(admin) box.append(h('div',{class:'acts'}, h('button',{class:'btn ghost small', type:'button', onclick:() => { if(S.porEdit && porDirty() && !confirm('სხვა კერძის ცვლილებები არ შეინახება. გავაგრძელო?')) return; porStart(d); }}, 'რედაქტირება')));
+    }
+    view.append(box);
+  }
+  if(!S.portions.length) view.append(h('div',{class:'empty'}, admin ? 'კერძები ჯერ არ არის. დაამატე „+ ახალი კერძი“-თ.' : 'კერძები ჯერ არ არის დამატებული.'));
+  else if(!shown) view.append(h('div',{class:'empty'}, 'ვერაფერი მოიძებნა: „' + S.porQ.trim() + '“'));
+  view.append(h('p',{class:'foot'}, admin
+    ? 'კერძზე შეეხე, რომ გაიშალოს. „რედაქტირება“-თი შეცვლი სახელს, ინგრედიენტებს და რაოდენობას. ცვლილებას ყველა მაშინვე ხედავს.'
+    : 'კერძზე შეეხე, რომ ინგრედიენტები და რაოდენობა ნახო. შეცვლა მხოლოდ ადმინს შეუძლია.'));
+}
+
+// ---------- ადმინი ----------
+async function rpc(fn, args, okMsg){
+  const {error} = await sb.rpc(fn, args);
+  if(error){ toast(errText(error)); return false; }
+  if(okMsg) toast(okMsg);
+  return true;
+}
+function stationSelect(s){
+  const cur = stationOf(s);
+  const sel = h('select',{class:'field st', 'aria-label':'პოზიცია: ' + s.name},
+    h('option',{value:''}, '— პოზიცია —'),
+    STATIONS.map(v => h('option',{value:v}, v)));
+  sel.value = cur;
+  sel.addEventListener('change', async () => {
+    const v = sel.value;
+    if(v === cur) return;
+    sel.disabled = true;
+    const ok = await rpc('admin_set_station',{p_id:s.id, p_station:v}, s.name + (v ? ': ' + v : ': პოზიცია მოიხსნა'));
+    if(ok) s.station = v;
+    render();
+  });
+  return sel;
+}
+function renderAdmin(view){
+  // დღის შეჯამება
+  const sum = h('div',{class:'card'}, h('h2',null,'დღის შეჯამება · ' + dayText(S.day)));
+  for(const [k, label] of TABS.slice(0,2)){ const [d,n] = counts(k); sum.append(h('div',{class:'stat'}, h('span',null,label), h('b',null, d + '/' + n))); }
+  const per = {}; for(const c of Object.values(S.checks)) per[c.done_by] = (per[c.done_by] || 0) + 1;
+  for(const s of S.staff.filter(s => s.active)){
+    sum.append(h('div',{class:'stat'}, h('span',null, nameOf(s.id), stationOf(s) ? h('span',{class:'pos'}, ' · ' + stationOf(s)) : null), h('span',{class:'muted'}, (per[s.id] || 0) + ' მონიშვნა')));
+  }
+  view.append(sum);
+
+  // თანამშრომლები
+  const team = h('div',{class:'card'}, h('h2',null,'თანამშრომლები'));
+  for(const s of S.staff){
+    const self = s.id === S.me.id;
+    const pinIn = h('input',{class:'field', style:'flex:0 1 130px;height:34px', inputmode:'numeric', maxlength:'6', placeholder:'ახალი PIN', 'aria-label':'ახალი PIN ' + s.name});
+    team.append(h('div',{class:'srow' + (s.active ? '' : ' off')},
+      h('span',{class:'nm'}, s.name),
+      h('span',{class:'pill ' + (s.role === 'admin' ? 'done' : 'grey')}, s.role === 'admin' ? 'ადმინი' : 'თანამშრომელი'),
+      stationSelect(s),
+      'timesheet' in s ? h('label',{class:'only', style:'min-height:34px;font-size:13px'}, h('input',{type:'checkbox', checked:s.timesheet !== false,
+        onchange:async e => { const on = e.target.checked; if(await rpc('admin_set_timesheet',{p_id:s.id, p_on:on}, s.name + (on ? ': დასწრება ჩაირთო' : ': დასწრება გამოირთო'))){ await loadStaff(); S.me = S.staff.find(x => x.id === S.me.id) || S.me; render(); fetchAttendance(); } else e.target.checked = !on; }}), 'დასწრება') : null,
+      pinIn,
+      h('button',{class:'btn ghost small', type:'button', onclick:async () => { if(!/^\d{6}$/.test(pinIn.value)) return toast('PIN უნდა იყოს 6 ციფრი'); if(await rpc('admin_set_pin',{p_id:s.id, p_pin:pinIn.value}, s.name + '-ს PIN შეიცვალა')) pinIn.value = ''; }}, 'PIN შეცვლა'),
+      self ? null : h('button',{class:'btn ghost small', type:'button', onclick:async () => { if(await rpc('admin_set_staff',{p_id:s.id, p_name:s.name, p_role:s.role === 'admin' ? 'cook' : 'admin', p_active:s.active})){ await loadStaff(); render(); } }}, s.role === 'admin' ? 'ადმინობის მოხსნა' : 'ადმინად'),
+      self ? null : h('button',{class:'btn ghost small', type:'button', onclick:async () => { if(s.active && !confirm(s.name + ' ვეღარ შევა. გავთიშო?')) return; if(await rpc('admin_set_staff',{p_id:s.id, p_name:s.name, p_role:s.role, p_active:!s.active})){ await loadStaff(); render(); } }}, s.active ? 'გათიშვა' : 'ჩართვა')));
+  }
+  const nName = h('input',{class:'field', maxlength:'30', placeholder:'სახელი', 'aria-label':'ახალი თანამშრომლის სახელი'});
+  const nRole = h('select',{class:'field', 'aria-label':'როლი', style:'flex:0 1 150px'}, h('option',{value:'cook'},'თანამშრომელი'), h('option',{value:'admin'},'ადმინი'));
+  const nPin = h('input',{class:'field q', inputmode:'numeric', maxlength:'6', placeholder:'PIN (6)', 'aria-label':'PIN'});
+  team.append(h('form',{class:'add', autocomplete:'off', style:'margin-top:12px', onsubmit:async e => {
+    e.preventDefault();
+    if(!nName.value.trim()) return toast('ჩაწერე სახელი');
+    if(!/^\d{6}$/.test(nPin.value)) return toast('PIN უნდა იყოს 6 ციფრი');
+    if(await rpc('admin_add_staff',{p_name:nName.value.trim(), p_role:nRole.value, p_pin:nPin.value}, nName.value.trim() + ' დაემატა')){ await loadStaff(); render(); }
+  }}, nName, nRole, nPin, h('button',{class:'btn', type:'submit'},'დამატება')));
+  view.append(team);
+
+  // პუნქტები
+  view.append(h('div',{class:'card'}, h('h2',null,'პუნქტები'),
+    h('p',{class:'muted', style:'margin:0;font-size:14px'}, 'მონიშნე „ფოტო“, სადაც მზარეულმა მონიშვნისას ფოტო უნდა გადაიღოს. × მალავს პუნქტს სიიდან.')));
+  for(const g of S.groups){
+    const items = S.items.filter(i => i.grp === g.key && i.active);
+    const det = h('details',{class:'grp'}, h('summary',null, h('span',null, g.title), h('span',{class:'pill grey'}, items.length + ' · ფოტო ' + items.filter(i => i.photo_required).length)));
+    for(const it of items){
+      const ph = h('input',{type:'checkbox', checked:it.photo_required});
+      ph.addEventListener('change', async () => { const {error} = await sb.from('items').update({photo_required:ph.checked}).eq('id', it.id); if(error){ toast(errText(error)); ph.checked = !ph.checked; } else it.photo_required = ph.checked; });
+      det.append(h('div',{class:'irow'}, h('span',{class:'nm'}, it.name), h('label',null, ph, 'ფოტო'),
+        h('button',{class:'del', type:'button', 'aria-label':'დამალვა', onclick:async () => { if(!confirm('„' + it.name + '“ სიიდან წაიშალოს?')) return; const {error} = await sb.from('items').update({active:false}).eq('id', it.id); if(error) toast(errText(error)); fetchStructure(); }}, '×')));
+    }
+    const nm = h('input',{class:'field', maxlength:'80', placeholder:'ახალი პუნქტი', 'aria-label':'ახალი პუნქტი: ' + g.title});
+    det.append(h('form',{class:'add', autocomplete:'off', style:'padding:10px 14px', onsubmit:async e => {
+      e.preventDefault(); const n = nm.value.trim(); if(!n) return;
+      const max = Math.max(0, ...S.items.filter(i => i.grp === g.key).map(i => i.sort));
+      const {error} = await sb.from('items').insert({grp:g.key, name:n, sort:max + 1});
+      if(error) toast(errText(error)); else nm.value = '';
+      fetchStructure();
+    }}, nm, h('button',{class:'btn', type:'submit'},'დამატება')));
+    view.append(det);
+  }
+  view.append(h('p',{class:'foot'},'30 დღეზე ძველი ფოტოები ავტომატურად იშლება, როცა ადმინი საიტს ხსნის. მონიშვნების ისტორია რჩება.'));
+}
+
+async function cleanupOldPhotos(){
+  if(ls.get('ck:cleanup','') === today()) return;
+  const cutoff = shiftDay(today(), -30);
+  const {data, error} = await sb.from('checks').select('id,photo_path').lt('day', cutoff).not('photo_path','is',null).limit(500);
+  if(error || !data || !data.length){ if(!error) ls.set('ck:cleanup', today()); return; }
+  const rm = await sb.storage.from('photos').remove(data.map(d => d.photo_path));
+  if(rm.error) return;
+  const up = await sb.from('checks').update({photo_path:null}).in('id', data.map(d => d.id));
+  if(!up.error && data.length < 500) ls.set('ck:cleanup', today());
+}
+
+// ---------- ჩემი მენიუ ----------
+$('meBtn').addEventListener('click', () => {
+  const pin = h('input',{class:'field', type:'password', inputmode:'numeric', maxlength:'6', placeholder:'ახალი PIN (6 ციფრი)', 'aria-label':'ახალი PIN'});
+  const close = () => sheet.remove();
+  const sheet = h('div',{class:'sheet', onclick:e => { if(e.target === sheet) close(); }},
+    h('div',{class:'panel'},
+      h('b',null, S.me.name + (isAdmin() ? ' · ადმინი' : '')),
+      h('span',{class:'muted', style:'font-size:13px'}, S.live ? 'ცოცხალი განახლება ჩართულია' : 'ცოცხალი განახლება ჯერ არ დაკავშირებულა'),
+      h('form',{class:'add', autocomplete:'off', onsubmit:async e => { e.preventDefault(); if(!/^\d{6}$/.test(pin.value)) return toast('PIN უნდა იყოს 6 ციფრი'); if(await rpc('my_set_pin',{p_pin:pin.value}, 'PIN შეიცვალა')) close(); }},
+        pin, h('button',{class:'btn', type:'submit'},'PIN შეცვლა')),
+      h('button',{class:'btn ghost', type:'button', onclick:async () => { close(); if(channel) sb.removeChannel(channel); await sb.auth.signOut(); S.me = null; S.pick = null; $('pinForm').hidden = true; showLogin(); }}, 'გასვლა'),
+      h('button',{class:'btn ghost', type:'button', onclick:close}, 'დახურვა')));
+  $('overlay').append(sheet);
+});
+
+// ---------- დღეები ----------
+function setDay(d){ if(d > today()) d = today(); S.day = d; S.checks = {}; S.notes = {}; S.drafts = {}; S.dayNotes = []; S.srv = {}; S.want = {}; S.wroteSeq = {}; render(); fetchChecks(); fetchNotes(); fetchDayNotes(); }
+$('prevDay').addEventListener('click', () => setDay(shiftDay(S.day, -1)));
+$('nextDay').addEventListener('click', () => setDay(shiftDay(S.day, 1)));
+$('todayBtn').addEventListener('click', () => setDay(today()));
+let lastToday = today();
+setInterval(() => { const t = today(); if(t !== lastToday){ const follow = S.day === lastToday; lastToday = t; if(follow && S.me) setDay(t); else render(); } }, 60000);
+
+// ---------- გაშვება ----------
+(async () => {
+  try{ await loadStaff(); }catch(e){ showLogin(errText(e)); return; }
+  const {data} = await sb.auth.getSession();
+  if(data && data.session) enter(data.session.user.id); else showLogin();
+})();
+</script>
+</body>
+</html>
