@@ -123,6 +123,16 @@ details.grp>summary::-webkit-details-marker{display:none}
 .pm button:disabled{cursor:default}
 .pm button:disabled:not(.on){opacity:.35}
 .row.wrap{flex-wrap:wrap}
+.mbar{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.mbar .btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.mrow{gap:8px}
+.mrow .nm{display:flex;flex-direction:column}
+.mrow .mw{font-size:12px;font-weight:400}
+.field.amt.mq{width:84px;flex:none}
+.medit{display:flex;align-items:center;gap:2px;flex:none}
+.field.mv{width:44px;height:36px;padding:0 4px;font-size:14px}
+.macts{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+.madd{margin:0;padding:10px 14px;border-top:1px solid var(--line)}
 .row.wrap .lab{flex:1 1 150px;padding-bottom:6px}
 .ex{display:flex;align-items:center;gap:6px;flex:1 1 100%;padding:0 0 10px 96px}
 .fl{width:34px;height:36px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--muted);font-weight:700;font-size:17px;cursor:pointer;padding:0}
@@ -307,6 +317,7 @@ function errText(e){ const m = (e && (e.message || e.error_description)) || ''; 
 // ---------- მდგომარეობა ----------
 const S = {
   me:null, staff:[], groups:[], items:[], checks:{}, market:[],
+  msup:[], mprod:[], mMissing:false, mOnly:ls.get('ck:monly', false), mEdit:false, mClosed:new Set(),
   day: today(), tab: ls.get('ck:tab','mise'), onlyLeft:false, closed:new Set(),
   urls:{}, urlsAt:0, busy:new Set(), pick:null, live:false,
   notes:{}, drafts:{}, notesMissing:false, rendering:false,
@@ -754,6 +765,16 @@ function renderAttendance(view){
     : 'ჩაწერე დღევანდელი მოსვლა და წასვლა: საათი და წუთი, მერე „შენახვა“. შეცვლა მხოლოდ დღეს შეგიძლია, სხვა დღისთვის მიმართე ადმინს. 05:00-მდე დრო დღევანდელ ღამის ცვლას ეკუთვნის. ✎ = ადმინმა შეასწორა.'));
 }
 async function fetchMarket(){
+  if(!S.mMissing){
+    const [a, b] = await Promise.all([
+      sb.from('market_suppliers').select('*').order('sort').order('id'),
+      sb.from('market_products').select('*').order('sort').order('id')
+    ]);
+    const err = a.error || b.error;
+    if(!err){ S.msup = a.data; S.mprod = b.data; render(); return; }
+    if(!/market_suppliers|market_products|PGRST205|42P01/.test((err.code || '') + ' ' + (err.message || ''))) return toast(errText(err));
+    S.mMissing = true; // 20-market-suppliers.sql ჯერ არ გაშვებულა: ძველი სია
+  }
   const {data, error} = await sb.from('market').select('*').order('created_at');
   if(error) return toast(errText(error));
   S.market = data; render();
@@ -773,6 +794,8 @@ function subscribe(){
   channel = sb.channel('kitchen')
     .on('postgres_changes', {event:'*', schema:'public', table:'checks'}, () => later('c', fetchChecks))
     .on('postgres_changes', {event:'*', schema:'public', table:'market'}, () => later('m', fetchMarket))
+    .on('postgres_changes', {event:'*', schema:'public', table:'market_suppliers'}, () => later('m', fetchMarket))
+    .on('postgres_changes', {event:'*', schema:'public', table:'market_products'}, () => later('m', fetchMarket))
     .on('postgres_changes', {event:'*', schema:'public', table:'notes'},  () => later('n', fetchNotes))
     .on('postgres_changes', {event:'*', schema:'public', table:'day_notes'}, () => later('d', fetchDayNotes))
     .on('postgres_changes', {event:'*', schema:'public', table:'shifts'}, () => later('s', fetchShifts))
@@ -919,6 +942,134 @@ async function removeMarket(ids){
   if(error) toast(errText(error)); fetchMarket();
 }
 
+// ---------- ბაზარი: დისტრიბუტორები ----------
+// პროდუქტებს ამატებს/ასწორებს მხოლოდ ადმინი; გრამები და „საჭიროა“ ყველას; გასუფთავება ადმინს.
+async function mSetNeed(p, qty, needed){
+  Object.assign(p, {qty, needed, updated_by:S.me.id, updated_at:new Date().toISOString()}); render();
+  const {error} = await sb.rpc('set_market_need', {p_id:p.id, p_qty:qty, p_needed:needed});
+  if(error){ toast(errText(error)); fetchMarket(); }
+}
+const mProds = sid => S.mprod.filter(p => p.supplier_id === sid);
+const mNextSort = list => list.reduce((m, x) => Math.max(m, x.sort || 0), 0) + 1;
+async function mDo(q, ok){ const {error} = await q; if(error){ toast(errText(error)); fetchMarket(); return false; } if(ok) toast(ok); fetchMarket(); return true; }
+async function mAddSupplier(name){
+  if(!name) return false;
+  return mDo(sb.from('market_suppliers').insert({name, sort:mNextSort(S.msup.filter(x => x.name !== 'სხვა'))}), 'დისტრიბუტორი დაემატა');
+}
+function mRenameSupplier(sp){
+  const n = (prompt('დისტრიბუტორის სახელი', sp.name) || '').trim();
+  if(n && n !== sp.name) mDo(sb.from('market_suppliers').update({name:n}).eq('id', sp.id));
+}
+function mDeleteSupplier(sp){
+  const c = mProds(sp.id).length;
+  if(!confirm('წაიშალოს „' + sp.name + '“' + (c ? ' და მისი ' + c + ' პროდუქტი' : '') + '?')) return;
+  S.msup = S.msup.filter(x => x.id !== sp.id); render();
+  mDo(sb.from('market_suppliers').delete().eq('id', sp.id), 'წაიშალა');
+}
+function mAddProduct(sp, name){
+  if(!name) return false;
+  return mDo(sb.from('market_products').insert({supplier_id:sp.id, name, sort:mNextSort(mProds(sp.id))}));
+}
+function mRenameProduct(p){
+  const n = (prompt('პროდუქტის სახელი', p.name) || '').trim();
+  if(n && n !== p.name) mDo(sb.from('market_products').update({name:n}).eq('id', p.id));
+}
+function mMoveProduct(p, sid){
+  if(!sid || sid === p.supplier_id) return;
+  mDo(sb.from('market_products').update({supplier_id:sid, sort:mNextSort(mProds(sid))}).eq('id', p.id));
+}
+function mDeleteProduct(p){
+  if(!confirm('წაიშალოს „' + p.name + '“?')) return;
+  S.mprod = S.mprod.filter(x => x.id !== p.id); render();
+  mDo(sb.from('market_products').delete().eq('id', p.id));
+}
+function mClear(sp){
+  const list = (sp ? mProds(sp.id) : S.mprod).filter(p => p.needed || p.qty);
+  if(!list.length) return;
+  if(!confirm((sp ? '„' + sp.name + '“: ' : 'ყველა დისტრიბუტორი: ') + 'გასუფთავდეს გრამები და მონიშვნები (' + list.length + ' პროდუქტი)?')) return;
+  list.forEach(p => Object.assign(p, {qty:'', needed:false})); render();
+  mDo(sb.from('market_products').update({qty:'', needed:false, updated_by:S.me.id, updated_at:new Date().toISOString()}).in('id', list.map(p => p.id)), 'გასუფთავდა');
+}
+async function mCopy(sp){
+  const list = mProds(sp.id).filter(p => p.needed);
+  const text = sp.name + '\n' + list.map(p => '• ' + p.name + (p.qty ? ' — ' + p.qty : '')).join('\n');
+  try{ await navigator.clipboard.writeText(text); toast('სია დაკოპირდა: ჩასვი მესიჯში'); }
+  catch(e){ prompt('დააკოპირე:', text); }
+}
+function mRow(p){
+  const admin = isAdmin(), key = 'mq' + p.id;
+  const cb = h('input',{type:'checkbox', id:'mp' + p.id, checked:p.needed});
+  cb.addEventListener('change', () => { const v = cb.checked ? (key in S.drafts ? S.drafts[key].trim() : (p.qty || '')) : ''; delete S.drafts[key]; mSetNeed(p, v, cb.checked); });
+  const q = h('input',{class:'field amt mq', 'data-fk':key, maxlength:'30', placeholder:'გრ', enterkeyhint:'done', autocomplete:'off', inputmode:'text',
+    'aria-label':'რაოდენობა: ' + p.name, value: key in S.drafts ? S.drafts[key] : p.qty});
+  q.addEventListener('input', () => { S.drafts[key] = q.value; });
+  q.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); q.blur(); } });
+  q.addEventListener('blur', () => {
+    if(S.rendering) return;
+    const v = q.value.trim(); delete S.drafts[key];
+    if(v !== (p.qty || '')) mSetNeed(p, v, v ? true : p.needed);
+  });
+  const who = p.needed && p.updated_by ? h('small',{class:'muted mw'}, nameOf(p.updated_by) + (p.updated_at ? ' · ' + hhmm(p.updated_at) : '')) : null;
+  if(!(admin && S.mEdit)) return h('div',{class:'row mrow' + (p.needed ? ' plus' : '')},
+    h('label',{for:'mp' + p.id}, cb, h('span',{class:'nm'}, p.name, who)), q);
+  const row = h('div',{class:'row mrow'}, h('span',{class:'nm', style:'padding:12px 0'}, p.name));
+  {
+    const mv = h('select',{class:'field mv', 'aria-label':'სხვა დისტრიბუტორთან გადატანა: ' + p.name},
+      h('option',{value:''}, '⇄'), S.msup.filter(x => x.id !== p.supplier_id).map(x => h('option',{value:x.id}, x.name)));
+    mv.addEventListener('change', () => mMoveProduct(p, +mv.value));
+    row.append(h('span',{class:'medit'},
+      h('button',{class:'del', type:'button', 'aria-label':'სახელის შეცვლა: ' + p.name, onclick:() => mRenameProduct(p)}, '✎'),
+      S.msup.length > 1 ? mv : null,
+      h('button',{class:'del', type:'button', 'aria-label':'წაშლა: ' + p.name, onclick:() => mDeleteProduct(p)}, '×')));
+  }
+  return row;
+}
+function renderSuppliers(view){
+  const admin = isAdmin(), edit = admin && S.mEdit;
+  const need = S.mprod.filter(p => p.needed).length;
+  view.append(h('div',{class:'mbar'},
+    h('button',{class:'btn ghost small' + (S.mOnly ? ' on' : ''), type:'button', 'aria-pressed':String(S.mOnly), onclick:() => { S.mOnly = !S.mOnly; ls.set('ck:monly', S.mOnly); render(); }},
+      S.mOnly ? 'ყველას ჩვენება' : 'მხოლოდ საჭირო (' + need + ')'),
+    h('span',{style:'flex:1'}),
+    admin ? h('button',{class:'btn ghost small' + (edit ? ' on' : ''), type:'button', 'aria-pressed':String(edit), onclick:() => { S.mEdit = !S.mEdit; render(); }}, edit ? 'მზადაა' : 'რედაქტირება') : null));
+  if(!S.msup.length) view.append(h('div',{class:'empty'}, admin ? 'დისტრიბუტორები ჯერ არ არის. დააჭირე „რედაქტირება“ და დაამატე.' : 'დისტრიბუტორები ჯერ არ არის დამატებული.'));
+  for(const sp of S.msup){
+    const all = mProds(sp.id), list = S.mOnly && !edit ? all.filter(p => p.needed) : all;
+    if(S.mOnly && !edit && !list.length) continue;
+    const n = all.filter(p => p.needed).length;
+    const box = h('details',{class:'grp mgrp', open:!S.mClosed.has(sp.id)},
+      h('summary',{onclick:e => { e.preventDefault(); S.mClosed.has(sp.id) ? S.mClosed.delete(sp.id) : S.mClosed.add(sp.id); render(); }},
+        h('span',null, sp.name), h('span',{class:'pill' + (n ? '' : ' grey')}, n ? n + ' საჭირო' : all.length + ' პროდ.')));
+    if(!all.length) box.append(h('div',{class:'empty'}, edit ? 'პროდუქტები ჯერ არ არის. დაამატე ქვემოთ.' : 'პროდუქტები ჯერ არ არის.'));
+    for(const p of list) box.append(mRow(p));
+    const acts = h('div',{class:'macts'});
+    if(n) acts.append(h('button',{class:'btn ghost small', type:'button', onclick:() => mCopy(sp)}, 'სიის კოპირება'));
+    if(admin && all.some(p => p.needed || p.qty)) acts.append(h('button',{class:'btn ghost small', type:'button', onclick:() => mClear(sp)}, 'გასუფთავება'));
+    if(edit){
+      const nm = h('input',{class:'field', maxlength:'80', placeholder:'ახალი პროდუქტი', 'aria-label':'ახალი პროდუქტი: ' + sp.name, 'data-fk':'mnew' + sp.id, value:S.drafts['mnew' + sp.id] || ''});
+      nm.addEventListener('input', () => { S.drafts['mnew' + sp.id] = nm.value; });
+      box.append(h('form',{class:'add madd', autocomplete:'off', onsubmit:async e => { e.preventDefault(); const v = nm.value.trim(); if(!v) return;
+          delete S.drafts['mnew' + sp.id]; nm.value = ''; await mAddProduct(sp, v); const el = document.querySelector('[data-fk="mnew' + sp.id + '"]'); if(el) el.focus(); }},
+        nm, h('button',{class:'btn', type:'submit'}, '+')));
+      acts.append(h('button',{class:'btn ghost small', type:'button', onclick:() => mRenameSupplier(sp)}, 'სახელი ✎'),
+        h('button',{class:'btn bad small', type:'button', onclick:() => mDeleteSupplier(sp)}, 'დისტრიბუტორის წაშლა'));
+    }
+    if(acts.childNodes.length) box.append(acts);
+    view.append(box);
+  }
+  if(S.mOnly && !edit && !need && S.msup.length) view.append(h('div',{class:'empty'}, 'ახლა არაფერია მონიშნული საჭიროდ.'));
+  if(edit){
+    const nm = h('input',{class:'field', maxlength:'60', placeholder:'ახალი დისტრიბუტორი', 'aria-label':'ახალი დისტრიბუტორი', 'data-fk':'msnew', value:S.drafts.msnew || ''});
+    nm.addEventListener('input', () => { S.drafts.msnew = nm.value; });
+    view.append(h('form',{class:'add', autocomplete:'off', onsubmit:async e => { e.preventDefault(); const v = nm.value.trim(); if(!v) return; delete S.drafts.msnew; nm.value = ''; await mAddSupplier(v); }},
+      nm, h('button',{class:'btn', type:'submit'}, 'დამატება')));
+  }
+  if(admin && need && !edit) view.append(h('div',{class:'add'}, h('button',{class:'btn ghost', type:'button', onclick:() => mClear(null)}, 'ყველაფრის გასუფთავება (' + need + ')')));
+  view.append(h('p',{class:'foot'}, admin
+    ? 'ჩაწერე გრამები ან მონიშნე „საჭიროა“. პროდუქტების და დისტრიბუტორების შეცვლა: „რედაქტირება“. შეკვეთის შემდეგ დააჭირე „გასუფთავება“.'
+    : 'ჩაწერე რამდენი გრამია საჭირო ან მონიშნე. ჩანაწერი რჩება, სანამ ადმინი არ გაასუფთავებს.'));
+}
+
 // ---------- ჩვენება ----------
 function sectionGroups(sec){
   return S.groups.filter(g => g.section === sec).map(g => ({...g, items:S.items.filter(i => i.grp === g.key && i.active)}));
@@ -938,11 +1089,11 @@ function render(){
   const tabs = $('tabs'), keepScroll = tabs.scrollLeft; tabs.textContent = '';
   const list = TABS.concat([['ann','განცხადებები'], ['portions','კალკულაცია'], ['shifts','გრაფიკი']], hasAttTab() ? [['att','დასწრება']] : [], isAdmin() ? [['admin','ადმინი']] : []);
   if(S.tab === 'att' && !hasAttTab()) S.tab = 'mise';
-  $('dayBar').hidden = S.tab === 'shifts' || S.tab === 'att' || S.tab === 'portions' || S.tab === 'ann';
+  $('dayBar').hidden = S.tab === 'shifts' || S.tab === 'att' || S.tab === 'portions' || S.tab === 'ann' || S.tab === 'market';
   const scrollTab = S.lastTab !== S.tab; S.lastTab = S.tab;
   for(const [k, label] of list){
     let sub = '';
-    if(k === 'market'){ const [d,n] = counts(k); sub = n ? (n-d) + ' საყიდელი' : 'ცარიელია'; }
+    if(k === 'market'){ if(S.mMissing){ const [d,n] = counts(k); sub = n ? (n-d) + ' საყიდელი' : 'ცარიელია'; } else { const n = S.mprod.filter(p => p.needed).length; sub = n ? n + ' საჭირო' : 'არაფერი'; } }
     else if(k === 'att'){ sub = attTabSub(); }
     else if(k === 'portions'){ sub = porTabSub(); }
     else if(k === 'ann'){ const n = annUnread().length; sub = n ? n + ' ახალი' : ''; }
@@ -1036,6 +1187,7 @@ function noteControls(it, can){
   return h('div',{class:'ex'}, btn('!', 'bang', 'ძახილის ნიშანი'), btn('?', 'ask', 'კითხვის ნიშანი'), amt);
 }
 function renderMarket(view){
+  if(!S.mMissing) return renderSuppliers(view);
   const box = h('details',{class:'grp', open:true}, h('summary',null, h('span',null,'საყიდელი'),
     h('span',{class:'pill' + (S.market.length && S.market.every(m => m.done) ? ' done' : '')}, S.market.filter(m => m.done).length + '/' + S.market.length)));
   if(!S.market.length) box.append(h('div',{class:'empty'},'სია ცარიელია. ქვემოთ ჩაწერე რა არის საყიდელი.'));
