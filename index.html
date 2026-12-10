@@ -232,6 +232,24 @@ textarea.field{height:auto;min-height:84px;padding:10px 12px;resize:vertical;lin
 .btn.inst{width:100%;margin-top:18px;display:flex;align-items:center;justify-content:center;gap:8px}
 .isteps{margin:0;padding-left:22px;display:grid;gap:10px;font-size:15px;line-height:1.4}
 .isteps svg{vertical-align:-3px}
+.chat{display:flex;flex-direction:column;gap:4px;padding-bottom:8px}
+.cday{align-self:center;font-size:12px;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:2px 10px;margin:10px 0 4px}
+.cm{max-width:82%;align-self:flex-start;display:flex;flex-direction:column;gap:2px}
+.cm.mine{align-self:flex-end;align-items:flex-end}
+.cm .who{font-size:12px;font-weight:600;color:var(--accent);padding:0 10px}
+.cm .bub{background:var(--surface);border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:8px 12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.4;cursor:pointer}
+.cm.mine .bub{background:var(--accent-soft);border-color:transparent;border-radius:16px 16px 4px 16px}
+.cm .bub img{display:block;width:220px;max-width:100%;height:220px;object-fit:cover;border-radius:10px;margin:2px 0 4px;background:var(--bg)}
+.cm .bub .imgph{width:220px;max-width:100%;height:220px;border-radius:10px;margin:2px 0 4px;background:var(--bg);display:grid;place-items:center;font-size:13px;color:var(--muted)}
+.cm .bub .gone{font-size:13px;color:var(--muted);font-style:italic}
+.cm .tm{font-size:11px;color:var(--muted);padding:0 8px}
+.cm .cdel{font-size:13px;padding:4px 10px}
+.cm.pend{opacity:.6}
+.chatbox{position:sticky;bottom:0;display:flex;gap:8px;align-items:flex-end;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);margin-top:6px}
+.chatbox textarea{flex:1;min-height:44px;max-height:140px;resize:none;padding:10px 12px;line-height:1.35}
+.chatbox .btn{height:44px;min-width:44px;padding:0 12px;flex:none}
+.chatmute{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-bottom:6px}
+.chatmute span{flex:1}
 .viewer{position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;color:#fff}
 .viewer img{max-width:100%;max-height:80vh;border-radius:8px}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:40;max-width:90vw;text-align:center}
@@ -276,6 +294,7 @@ textarea.field{height:auto;min-height:84px;padding:10px 12px;resize:vertical;lin
 </div>
 
 <input type="file" id="camera" accept="image/*" capture="environment" hidden>
+<input type="file" id="chatFile" accept="image/*" hidden>
 <div id="overlay"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.js"></script>
@@ -318,6 +337,7 @@ function errText(e){ const m = (e && (e.message || e.error_description)) || ''; 
 const S = {
   me:null, staff:[], groups:[], items:[], checks:{}, market:[],
   msup:[], mprod:[], mMissing:false, mOnly:ls.get('ck:monly', false), mEdit:false, mClosed:new Set(), mQ:'',
+  chat:[], chatMissing:false, chatMore:false, chatMuted:null, chatSeen:ls.get('ck:chatSeen', 0), chatBusy:false, chatStick:true, chatSel:null,
   day: today(), tab: ls.get('ck:tab','mise'), onlyLeft:false, closed:new Set(),
   urls:{}, urlsAt:0, busy:new Set(), pick:null, live:false,
   notes:{}, drafts:{}, notesMissing:false, rendering:false,
@@ -395,12 +415,12 @@ async function enter(uid){
   if(!S.me){ await sb.auth.signOut(); return showLogin('შედი თავიდან: აირჩიე სახელი და შეიყვანე PIN.'); }
   if(!S.me.active){ await sb.auth.signOut(); return showLogin('ეს ანგარიში გათიშულია. მიმართე ადმინს.'); }
   if(!(await verifyLogin())) return;
-  if(!['mise','clean','market','ann','portions','shifts','att','admin'].includes(S.tab) || (S.tab === 'admin' && !isAdmin())) S.tab = 'mise';
+  if(!['mise','clean','market','ann','chat','portions','shifts','att','admin'].includes(S.tab) || (S.tab === 'admin' && !isAdmin())) S.tab = 'mise';
   $('login').hidden = true; $('app').hidden = false;
   render();
-  await Promise.all([fetchStructure(), fetchChecks(), fetchNotes(), fetchDayNotes(), fetchMarket(), fetchShifts(), fetchAttendance(), fetchPortions(), fetchAnn()]);
+  await Promise.all([fetchStructure(), fetchChecks(), fetchNotes(), fetchDayNotes(), fetchMarket(), fetchShifts(), fetchAttendance(), fetchPortions(), fetchAnn(), fetchChat()]);
   subscribe();
-  if(isAdmin()) cleanupOldPhotos();
+  if(isAdmin()){ cleanupOldPhotos(); cleanupChatPhotos(); }
   pushCheck().then(pushAskOnce);
 }
 
@@ -802,6 +822,9 @@ function subscribe(){
     .on('postgres_changes', {event:'*', schema:'public', table:'attendance'}, () => later('a', fetchAttendance))
     .on('postgres_changes', {event:'*', schema:'public', table:'portions'}, () => later('p', fetchPortions))
     .on('postgres_changes', {event:'*', schema:'public', table:'announcements'}, () => later('an', fetchAnn))
+    .on('postgres_changes', {event:'INSERT', schema:'public', table:'chat_messages'}, p => chatIncoming(p.new))
+    .on('postgres_changes', {event:'DELETE', schema:'public', table:'chat_messages'}, p => { if(p.old && p.old.id){ S.chat = S.chat.filter(m => m.id !== p.old.id); render(); } })
+    .on('postgres_changes', {event:'UPDATE', schema:'public', table:'chat_messages'}, p => { const m = p.new && S.chat.find(x => x.id === p.new.id); if(m){ Object.assign(m, p.new); render(); } })
     .on('postgres_changes', {event:'*', schema:'public', table:'announcement_reads'}, () => later('ar', fetchAnn))
     .on('postgres_changes', {event:'*', schema:'public', table:'items'},  () => later('i', fetchStructure))
     .subscribe(status => { S.live = status === 'SUBSCRIBED'; $('liveDot').className = 'dot' + (S.live ? ' ok' : ''); });
@@ -809,7 +832,7 @@ function subscribe(){
 document.addEventListener('visibilitychange', () => {
   if(document.visibilityState !== 'visible' || !S.me) return;
   if(S.day !== today() && lastToday !== today()){ lastToday = today(); S.day = today(); }
-  verifyLogin().then(ok => { if(ok){ fetchChecks(); fetchNotes(); fetchDayNotes(); fetchMarket(); fetchShifts(); fetchAttendance(); fetchPortions(); fetchAnn(); } });
+  verifyLogin().then(ok => { if(ok){ fetchChecks(); fetchNotes(); fetchDayNotes(); fetchMarket(); fetchShifts(); fetchAttendance(); fetchPortions(); fetchAnn(); fetchChat(); } });
 });
 
 // ---------- ფოტო ----------
@@ -1096,19 +1119,21 @@ function render(){
   $('dayLabel').textContent = dayText(S.day) + (isToday ? ' · დღეს' : '');
   $('todayBtn').hidden = isToday; $('nextDay').disabled = isToday;
   const tabs = $('tabs'), keepScroll = tabs.scrollLeft; tabs.textContent = '';
-  const list = TABS.concat([['ann','განცხადებები'], ['portions','კალკულაცია'], ['shifts','გრაფიკი']], hasAttTab() ? [['att','დასწრება']] : [], isAdmin() ? [['admin','ადმინი']] : []);
+  const list = TABS.concat([['ann','განცხადებები'], ['chat','ჩატი'], ['portions','კალკულაცია'], ['shifts','გრაფიკი']], hasAttTab() ? [['att','დასწრება']] : [], isAdmin() ? [['admin','ადმინი']] : []);
   if(S.tab === 'att' && !hasAttTab()) S.tab = 'mise';
-  $('dayBar').hidden = S.tab === 'shifts' || S.tab === 'att' || S.tab === 'portions' || S.tab === 'ann' || S.tab === 'market';
+  $('dayBar').hidden = S.tab === 'shifts' || S.tab === 'att' || S.tab === 'portions' || S.tab === 'ann' || S.tab === 'market' || S.tab === 'chat';
   const scrollTab = S.lastTab !== S.tab; S.lastTab = S.tab;
+  if(scrollTab && S.tab === 'chat') S.chatStick = true;
   for(const [k, label] of list){
     let sub = '';
     if(k === 'market'){ if(S.mMissing){ const [d,n] = counts(k); sub = n ? (n-d) + ' საყიდელი' : 'ცარიელია'; } else { const n = S.mprod.filter(p => p.needed).length; sub = n ? n + ' საჭირო' : 'არაფერი'; } }
     else if(k === 'att'){ sub = attTabSub(); }
     else if(k === 'portions'){ sub = porTabSub(); }
     else if(k === 'ann'){ const n = annUnread().length; sub = n ? n + ' ახალი' : ''; }
+    else if(k === 'chat'){ const n = chatUnread(); sub = n ? (n > 99 ? '99+' : n) + ' ახალი' : ''; }
     else if(k === 'shifts'){ const v = S.shifts[today() + '|' + S.me.id]; sub = v ? 'დღეს ' + v : ''; }
     else if(k !== 'admin'){ const [d,n] = counts(k); sub = d + '/' + n; }
-    tabs.append(h('button',{class:'tab' + (k === 'ann' && sub ? ' alert' : ''), role:'tab', 'aria-selected':String(S.tab === k), onclick:() => { S.tab = k; ls.set('ck:tab', k); render(); }}, label, sub ? h('small',null,sub) : null));
+    tabs.append(h('button',{class:'tab' + ((k === 'ann' || k === 'chat') && sub ? ' alert' : ''), role:'tab', 'aria-selected':String(S.tab === k), onclick:() => { S.tab = k; ls.set('ck:tab', k); render(); }}, label, sub ? h('small',null,sub) : null));
   }
   // ჩანართი თუ ეკრანს გარეთაა (ბევრი ჩანართი პატარა ეკრანზე), გამოჩნდეს
   tabs.scrollLeft = keepScroll; // თავიდან დახატვისას ჩანართები არ ხტება მარცხნივ
@@ -1124,8 +1149,10 @@ function render(){
   else if(S.tab === 'att') renderAttendance(view);
   else if(S.tab === 'portions') renderPortions(view);
   else if(S.tab === 'ann') renderAnn(view);
+  else if(S.tab === 'chat') renderChat(view);
   else renderChecks(view);
   S.rendering = false;
+  if(S.tab === 'chat') chatAfterRender();
   if(fk){ const el = view.querySelector('[data-fk="' + fk + '"]'); if(el){ el.focus({preventScroll:true}); try{ el.setSelectionRange(sel[0], sel[1]); }catch(e){} } }
 }
 
@@ -1475,6 +1502,174 @@ function renderAnn(view){
     : 'ახალი განცხადება წითლადაა მონიშნული. წაკითხვის შემდეგ დააჭირე „წავიკითხე“, რომ ადმინმა დაინახოს.'));
 }
 
+// ---------- ჩატი ----------
+// ერთი საერთო ოთახი. ახალ მესიჯზე ყველას ტელეფონზე მიდის შეტყობინება (ავტორისა და „ჩუმი რეჟიმის“ გარდა).
+// ტექსტი ინახება სამუდამოდ; ფოტოები 90 დღის შემდეგ იშლება (ადმინის აპი ასუფთავებს).
+const CHAT_PAGE = 150;
+async function fetchChat(){
+  const {data, error} = await sb.from('chat_messages').select('*').order('id', {ascending:false}).limit(CHAT_PAGE);
+  if(error){
+    if(/chat_messages|PGRST205|42P01/.test((error.code || '') + ' ' + (error.message || ''))){ S.chatMissing = true; render(); }
+    else toast(errText(error));
+    return;
+  }
+  S.chatMissing = false;
+  const older = S.chat.length ? S.chat.filter(m => m.id < (data.length ? data[data.length - 1].id : 0)) : [];
+  S.chat = older.concat(data.slice().sort((x, y) => x.id - y.id));
+  if(!older.length) S.chatMore = data.length === CHAT_PAGE;
+  chatSignPhotos(); render();
+  if(S.chatMuted === null) fetchChatMute();
+}
+async function chatLoadOlder(){
+  if(!S.chat.length) return;
+  const {data, error} = await sb.from('chat_messages').select('*').lt('id', S.chat[0].id).order('id', {ascending:false}).limit(CHAT_PAGE);
+  if(error) return toast(errText(error));
+  S.chatMore = data.length === CHAT_PAGE; S.chatStick = false;
+  const y = document.documentElement.scrollHeight - scrollY;
+  S.chat = data.slice().sort((x, y) => x.id - y.id).concat(S.chat); chatSignPhotos(); render();
+  scrollTo(0, document.documentElement.scrollHeight - y); // ადგილი არ გადახტეს
+}
+function chatIncoming(m){
+  if(!m || S.chat.some(x => x.id === m.id)) return;
+  S.chat.push(m); S.chat.sort((a, b) => a.id - b.id);
+  if(m.photo_path) chatSignPhotos();
+  render();
+}
+const chatSignPhotos = () => { const p = S.chat.filter(m => m.photo_path).map(m => m.photo_path); if(p.length) signUrls(p); };
+function chatUnread(){
+  if(!S.me) return 0;
+  if(S.tab === 'chat' && document.visibilityState === 'visible') return 0;
+  return S.chat.filter(m => m.id > S.chatSeen && m.staff_id !== S.me.id).length;
+}
+function chatMarkSeen(){
+  const last = S.chat.length ? S.chat[S.chat.length - 1].id : 0;
+  if(last > S.chatSeen){ S.chatSeen = last; ls.set('ck:chatSeen', last); }
+}
+async function fetchChatMute(){
+  const {data, error} = await sb.from('chat_mutes').select('staff_id').eq('staff_id', S.me.id);
+  if(!error){ S.chatMuted = data.length > 0; render(); }
+}
+async function chatToggleMute(){
+  const on = !S.chatMuted; S.chatMuted = on; render();
+  const {error} = on ? await sb.from('chat_mutes').insert({staff_id:S.me.id}) : await sb.from('chat_mutes').delete().eq('staff_id', S.me.id);
+  if(error){ S.chatMuted = !on; render(); return toast(errText(error)); }
+  toast(on ? 'ჩუმი რეჟიმი: ჩატზე ტელეფონზე შეტყობინება აღარ მოგივა' : 'ჩატზე ტელეფონზე შეტყობინებები ჩართულია');
+}
+async function chatSend(text, file){
+  text = (text || '').trim();
+  if(!text && !file) return false;
+  if(text.length > 2000) { toast('მესიჯი ძალიან გრძელია'); return false; }
+  S.chatBusy = true; S.chatStick = true; render();
+  let photo_path = null;
+  try{
+    if(file){
+      const blob = await compress(file);
+      photo_path = 'chat/' + S.me.id + '_' + Date.now() + '.jpg';
+      const up = await sb.storage.from('photos').upload(photo_path, blob, {contentType: blob.type || 'image/jpeg'});
+      if(up.error){ toast('ფოტო ვერ აიტვირთა: ' + errText(up.error)); return false; }
+    }
+    const {data, error} = await sb.from('chat_messages').insert({staff_id:S.me.id, text, photo_path}).select().single();
+    if(error){
+      if(photo_path) sb.storage.from('photos').remove([photo_path]);
+      toast('ვერ გაიგზავნა: ' + errText(error)); return false;
+    }
+    chatIncoming(data); chatMarkSeen();
+    chatPush(data.id);
+    return true;
+  } finally { S.chatBusy = false; render(); }
+}
+async function chatPush(id){
+  try{
+    const {error} = await sb.functions.invoke('send-push', {body:{chat:id}});
+    if(error && !S.chatPushWarned){
+      S.chatPushWarned = true;
+      let msg = error.message || '';
+      try{ const j = await error.context.json(); if(j && j.error) msg = j.error; }catch(e){}
+      console.warn('chat push:', msg);
+      if(isAdmin()) toast('მესიჯი გაიგზავნა, მაგრამ ტელეფონებზე შეტყობინება ვერ წავიდა: ' + msg);
+    }
+  }catch(e){}
+}
+async function chatDelete(m){
+  if(!confirm('წაიშალოს ეს მესიჯი ყველასთვის?')) return;
+  S.chat = S.chat.filter(x => x.id !== m.id); S.chatSel = null; render();
+  const {error} = await sb.from('chat_messages').delete().eq('id', m.id);
+  if(error){ toast(errText(error)); return fetchChat(); }
+  if(m.photo_path) sb.storage.from('photos').remove([m.photo_path]);
+}
+function chatPickPhoto(){
+  return new Promise(res => {
+    const inp = $('chatFile'); inp.value = '';
+    inp.onchange = () => res(inp.files[0] || null);
+    inp.oncancel = () => res(null);
+    inp.click();
+  });
+}
+// ადმინის აპი დღეში ერთხელ შლის 90 დღეზე ძველ ჩატის ფოტოებს (უფასო 1GB რომ არ გაივსოს)
+async function cleanupChatPhotos(){
+  if(ls.get('ck:chatClean','') === today()) return;
+  const cutoff = new Date(Date.now() - 90 * 864e5).toISOString();
+  const {data, error} = await sb.from('chat_messages').select('id,photo_path').lt('created_at', cutoff).not('photo_path','is',null).limit(200);
+  if(error || !data){ return; }
+  if(!data.length){ ls.set('ck:chatClean', today()); return; }
+  const rm = await sb.storage.from('photos').remove(data.map(d => d.photo_path));
+  if(rm.error) return;
+  const up = await sb.from('chat_messages').update({photo_path:null, photo_gone:true}).in('id', data.map(d => d.id));
+  if(!up.error && data.length < 200) ls.set('ck:chatClean', today());
+}
+const chatDay = iso => { const d = new Date(Date.parse(iso) + 4 * 3600e3); return d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()]; };
+function renderChat(view){
+  if(S.chatMissing){ view.append(h('div',{class:'note'}, isAdmin() ? 'ჩატისთვის ბაზაში ჯერ 21-chat.sql უნდა გაეშვას.' : 'ჩატი ჯერ არ არის ჩართული.')); return; }
+  const pushOn = S.push === 'on';
+  view.append(h('div',{class:'chatmute'},
+    h('span',null, !pushOn ? 'ტელეფონზე შეტყობინებები გამორთულია. ჩასართავად: „განცხადებები“ → „ჩართვა“.'
+      : S.chatMuted ? '🔕 ჩუმი რეჟიმი: ჩატის შეტყობინება ტელეფონზე არ მოგივა.' : '🔔 ახალ მესიჯზე ტელეფონზე შეტყობინება მოგივა.'),
+    pushOn && S.chatMuted !== null ? h('button',{class:'btn ghost small', type:'button', onclick:chatToggleMute}, S.chatMuted ? 'ჩართვა' : 'ჩუმი რეჟიმი') : null));
+  const box = h('div',{class:'chat'});
+  if(S.chatMore) box.append(h('button',{class:'btn ghost small', type:'button', style:'align-self:center', onclick:chatLoadOlder}, 'ძველი მესიჯები'));
+  if(!S.chat.length) box.append(h('div',{class:'empty'}, 'ჯერ არაფერი დაწერილა. დაწერე პირველი!'));
+  let lastDay = '', lastWho = null;
+  for(const m of S.chat){
+    const day = chatDay(m.created_at), me = m.staff_id === S.me.id;
+    if(day !== lastDay){ box.append(h('div',{class:'cday'}, day)); lastDay = day; lastWho = null; }
+    const url = m.photo_path && S.urls[m.photo_path];
+    const canDel = me || isAdmin();
+    const bub = h('div',{class:'bub', onclick:e => { if(e.target.tagName === 'IMG') return; S.chatSel = S.chatSel === m.id ? null : m.id; render(); }},
+      m.photo_path ? (url ? h('img',{src:url, alt:'ფოტო', onclick:() => viewPhoto(m.photo_path, nameOf(m.staff_id) + ' · ' + hhmm(m.created_at))}) : h('div',{class:'imgph'}, 'ფოტო იტვირთება…')) : null,
+      m.photo_gone ? h('div',{class:'gone'}, 'ფოტო წაიშალა (90 დღეზე ძველი)') : null,
+      m.text ? h('span',null, m.text) : null);
+    box.append(h('div',{class:'cm' + (me ? ' mine' : '')},
+      !me && lastWho !== m.staff_id ? h('div',{class:'who'}, nameOf(m.staff_id)) : null,
+      bub,
+      S.chatSel === m.id ? h('div',{class:'tm'}, hhmm(m.created_at), canDel ? h('button',{class:'btn bad small cdel', type:'button', style:'margin-left:8px', onclick:() => chatDelete(m)}, 'წაშლა') : null)
+        : h('div',{class:'tm'}, hhmm(m.created_at))));
+    lastWho = m.staff_id;
+  }
+  view.append(box);
+  const key = 'chatText';
+  const ta = h('textarea',{class:'field', 'data-fk':key, maxlength:'2000', rows:'1', placeholder:'მესიჯი…', 'aria-label':'მესიჯი', enterkeyhint:'send', value:S.drafts[key] || ''});
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight + 2) + 'px'; };
+  ta.addEventListener('input', () => { S.drafts[key] = ta.value; grow(); });
+  const send = async () => { const v = ta.value; if(!v.trim() || S.chatBusy) return; delete S.drafts[key]; ta.value = ''; grow(); if(!await chatSend(v)){ S.drafts[key] = v; render(); } };
+  ta.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches){ e.preventDefault(); send(); } });
+  view.append(h('div',{class:'chatbox'},
+    h('button',{class:'btn ghost', type:'button', 'aria-label':'ფოტოს გაგზავნა', disabled:S.chatBusy, onclick:async () => {
+      const f = await chatPickPhoto(); if(!f) return;
+      const v = ta.value; delete S.drafts[key];
+      if(!await chatSend(v, f)) S.drafts[key] = v; }}, '📷'),
+    ta,
+    h('button',{class:'btn', type:'button', disabled:S.chatBusy, onclick:send}, S.chatBusy ? '…' : 'გაგზავნა')));
+  requestAnimationFrame(grow);
+}
+function chatAfterRender(){
+  if(document.visibilityState === 'visible') chatMarkSeen();
+  if(S.chatStick) requestAnimationFrame(() => scrollTo(0, document.documentElement.scrollHeight));
+}
+addEventListener('scroll', () => {
+  if(S.tab !== 'chat' || S.rendering) return;
+  S.chatStick = innerHeight + scrollY >= document.documentElement.scrollHeight - 120;
+}, {passive:true});
+
 // ---------- ადმინი ----------
 async function rpc(fn, args, okMsg){
   const {error} = await sb.rpc(fn, args);
@@ -1629,7 +1824,8 @@ async function swReady(){
   try{ swReg = swReg || await navigator.serviceWorker.register('sw.js'); return swReg; }catch(e){ return null; }
 }
 if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
-  if(e.data && e.data.type === 'open-ann' && S.me){ S.tab = 'ann'; ls.set('ck:tab', 'ann'); render(); fetchAnn(); }
+  const t = e.data && (e.data.type === 'open-ann' ? 'ann' : e.data.type === 'open' ? e.data.tab : null);
+  if(t && S.me && ['ann','chat'].includes(t)){ S.tab = t; ls.set('ck:tab', t); if(t === 'chat') S.chatStick = true; render(); t === 'chat' ? fetchChat() : fetchAnn(); }
 });
 const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
 async function pushCheck(){
@@ -1777,7 +1973,7 @@ setInterval(() => { const t = today(); if(t !== lastToday){ const follow = S.day
 
 // ---------- გაშვება ----------
 (async () => {
-  if(new URLSearchParams(location.search).get('tab') === 'ann'){ S.tab = 'ann'; ls.set('ck:tab', 'ann'); history.replaceState(null, '', location.pathname); }
+  { const t = new URLSearchParams(location.search).get('tab'); if(['ann','chat'].includes(t)){ S.tab = t; ls.set('ck:tab', t); history.replaceState(null, '', location.pathname); } }
   swReady();
   try{ await loadStaff(); }catch(e){ showLogin(errText(e)); return; }
   const {data} = await sb.auth.getSession();

@@ -22,7 +22,7 @@ self.addEventListener('notificationclick', e => {
   const url = new URL((e.notification.data && e.notification.data.url) || './?tab=ann', self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
     for (const c of list) {
-      if (c.url.startsWith(self.registration.scope) && 'focus' in c) { c.postMessage({ type: 'open-ann' }); return c.focus(); }
+      if (c.url.startsWith(self.registration.scope) && 'focus' in c) { c.postMessage({ type: 'open', tab: new URL(url).searchParams.get('tab') || 'ann' }); return c.focus(); }
     }
     return self.clients.openWindow(url);
   }));
