@@ -165,6 +165,15 @@ textarea.field{height:auto;min-height:84px;padding:10px 12px;resize:vertical;lin
 .por .ing{display:flex;justify-content:space-between;gap:12px;padding:9px 14px;border-top:1px solid var(--line);font-size:15px}
 .por .ing b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .por .ing.hit{background:var(--accent-soft)}
+.por .ing.sub{font-weight:700;font-size:13px;color:var(--muted);background:var(--bg);padding:7px 14px}
+.por .ing.yl{background:var(--bg);font-weight:600}
+.por .lnk{background:none;border:0;padding:0;color:var(--accent);font:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.pedit .yl{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.pedit .yl .field{flex:1}
+.seg{display:flex;gap:4px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:10px;margin-bottom:12px}
+.seg button{flex:1;border:0;background:none;border-radius:7px;padding:8px 6px;font-weight:600;font-size:14px;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.seg button[aria-selected=true]{background:var(--accent);color:var(--surface)}
+.seg small{font-weight:500;opacity:.85}
 .por .acts{display:flex;justify-content:flex-end;padding:8px 14px;border-top:1px solid var(--line)}
 .pedit{display:flex;flex-direction:column;gap:8px}
 .pedit .pr{display:flex;gap:6px;align-items:center}
@@ -289,7 +298,7 @@ const S = {
   srv:{}, want:{}, wroteSeq:{},
   week:null, shifts:{}, shiftsMissing:false, shiftDrafts:{},
   month:null, att:{}, attShifts:{}, attWho:null, attMissing:false, attBusy:false, attDay:null, attDraft:null,
-  portions:[], portionsMissing:false, porQ:'', porOpen:new Set(), porEdit:null, porBusy:false
+  portions:[], portionsMissing:false, porQ:'', porOpen:new Set(), porEdit:null, porBusy:false, porKind:ls.get('ck:pork','portion'), porCols:true
 };
 const isAdmin = () => !!S.me && S.me.role === 'admin';
 const nameOf = id => { const s = S.staff.find(x => x.id === id); if(!s) return 'უცნობი'; return s.name + (dupName(s) && s.role === 'admin' ? ' (ადმ.)' : ''); };
@@ -907,7 +916,7 @@ function render(){
   $('dayLabel').textContent = dayText(S.day) + (isToday ? ' · დღეს' : '');
   $('todayBtn').hidden = isToday; $('nextDay').disabled = isToday;
   const tabs = $('tabs'), keepScroll = tabs.scrollLeft; tabs.textContent = '';
-  const list = TABS.concat([['portions','პორციები'], ['shifts','გრაფიკი']], hasAttTab() ? [['att','დასწრება']] : [], isAdmin() ? [['admin','ადმინი']] : []);
+  const list = TABS.concat([['portions','კალკულაცია'], ['shifts','გრაფიკი']], hasAttTab() ? [['att','დასწრება']] : [], isAdmin() ? [['admin','ადმინი']] : []);
   if(S.tab === 'att' && !hasAttTab()) S.tab = 'mise';
   $('dayBar').hidden = S.tab === 'shifts' || S.tab === 'att' || S.tab === 'portions';
   const scrollTab = S.lastTab !== S.tab; S.lastTab = S.tab;
@@ -915,7 +924,7 @@ function render(){
     let sub = '';
     if(k === 'market'){ const [d,n] = counts(k); sub = n ? (n-d) + ' საყიდელი' : 'ცარიელია'; }
     else if(k === 'att'){ sub = attTabSub(); }
-    else if(k === 'portions'){ sub = S.portions.length ? S.portions.length + ' კერძი' : ''; }
+    else if(k === 'portions'){ sub = porTabSub(); }
     else if(k === 'shifts'){ const v = S.shifts[today() + '|' + S.me.id]; sub = v ? 'დღეს ' + v : ''; }
     else if(k !== 'admin'){ const [d,n] = counts(k); sub = d + '/' + n; }
     tabs.append(h('button',{class:'tab', role:'tab', 'aria-selected':String(S.tab === k), onclick:() => { S.tab = k; ls.set('ck:tab', k); render(); }}, label, sub ? h('small',null,sub) : null));
@@ -1027,7 +1036,15 @@ function renderMarket(view){
   view.append(h('p',{class:'foot'},'ბაზრის სია დღეების მიხედვით არ ნულდება. ჩანაწერის დამატება და წაშლა ყველას შეუძლია.'));
 }
 
-// ---------- პორციები ----------
+// ---------- კალკულაცია: პორციული კერძები და ნახევარფაბრიკატები (ნ/ფ) ----------
+// ერთ ცხრილშია (portions); kind = 'portion' ან 'semi'. yield = გამოსავლიანობა.
+// ინგრედიენტი, რომლის სახელი ორწერტილით მთავრდება და რაოდენობა არ აქვს, სექციის სათაურია (მაგ. „ფოლიში:“).
+const POR_KIND = {portion:{tab:'პორციული', in:'პორციულებში', one:'კერძი', add:'+ ახალი კერძი', name:'კერძის სახელი'},
+                  semi:{tab:'ნახევარფაბრიკატი', in:'ნახევარფაბრიკატებში', one:'ნ/ფ', add:'+ ახალი ნ/ფ', name:'ნ/ფ-ის სახელი'}};
+const kindOf = d => d.kind || 'portion';
+const porList = k => S.portions.filter(d => kindOf(d) === k);
+const isSub = x => !x.a && /:\s*$/.test(x.n || '');
+const semiKey = t => porNorm(t).replace(/\s*ნ\/ფ\s*$/, '').trim();
 let portionsSeq = 0;
 async function fetchPortions(){
   const seq = ++portionsSeq;
@@ -1038,11 +1055,19 @@ async function fetchPortions(){
     return;
   }
   if(seq !== portionsSeq) return;
-  S.portionsMissing = false; S.portions = data; render();
+  S.portionsMissing = false; S.portions = data;
+  if(data.length) S.porCols = 'kind' in data[0]; // 17-semi.sql გაშვებულია?
+  render();
 }
 const porNorm = t => (t || '').toLocaleLowerCase('ka').replace(/\s+/g, ' ').trim();
+function porSetKind(k){ S.porKind = k; ls.set('ck:pork', k); S.porEdit = null; render(); }
+function porJump(d){
+  S.porKind = kindOf(d); ls.set('ck:pork', S.porKind); S.porQ = ''; S.porOpen.add(d.id); render();
+  const el = document.querySelector('details[data-pid="' + d.id + '"]'); if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
+}
 function porStart(d){
-  S.porEdit = d ? {id:d.id, name:d.name, items:(d.items || []).map(x => ({n:x.n || '', a:x.a || ''}))} : {id:null, name:'', items:[{n:'', a:''}]};
+  S.porEdit = d ? {id:d.id, kind:kindOf(d), name:d.name, yield:d.yield || '', items:(d.items || []).map(x => ({n:x.n || '', a:x.a || ''}))}
+                : {id:null, kind:S.porKind, name:'', yield:'', items:[{n:'', a:''}]};
   if(d) S.porOpen.add(d.id);
   render();
   const el = document.querySelector('[data-fk="pen"]'); if(el && !d) el.focus();
@@ -1051,17 +1076,21 @@ function porDirty(){
   const e = S.porEdit; if(!e) return false;
   const d = S.portions.find(x => x.id === e.id);
   const clean = it => it.filter(x => x.n.trim() || x.a.trim()).map(x => ({n:x.n.trim(), a:x.a.trim()}));
-  return !d ? !!(e.name.trim() || clean(e.items).length) : e.name.trim() !== d.name || JSON.stringify(clean(e.items)) !== JSON.stringify(d.items || []);
+  return !d ? !!(e.name.trim() || e.yield.trim() || clean(e.items).length)
+            : e.name.trim() !== d.name || e.yield.trim() !== (d.yield || '') || JSON.stringify(clean(e.items)) !== JSON.stringify(d.items || []);
 }
 async function porSave(){
   const e = S.porEdit, name = e.name.trim().replace(/\s+/g, ' ');
   const items = e.items.map(x => ({n:x.n.trim().replace(/\s+/g, ' '), a:x.a.trim()})).filter(x => x.n || x.a);
-  if(!name) return toast('კერძის სახელი ჩაწერე');
+  if(!name) return toast('სახელი ჩაწერე');
   if(items.some(x => !x.n)) return toast('ინგრედიენტს სახელი აკლია');
+  if(!S.porCols && e.kind === 'semi') return toast('ნ/ფ-სთვის ბაზაში ჯერ 17-semi.sql უნდა გაეშვას');
   S.porBusy = true; render();
   const row = {name, items, updated_at:new Date().toISOString()};
+  if(S.porCols) row.yield = e.yield.trim().slice(0, 60);
+  const sort = Math.max(0, ...porList(e.kind).map(x => x.sort || 0)) + 1;
   const res = e.id == null
-    ? await sb.from('portions').insert({...row, sort:Math.max(0, ...S.portions.map(x => x.sort || 0)) + 1}).select().single()
+    ? await sb.from('portions').insert(S.porCols ? {...row, sort, kind:e.kind} : {...row, sort}).select().single()
     : await sb.from('portions').update(row).eq('id', e.id).select().single();
   S.porBusy = false;
   if(res.error){ toast(errText(res.error)); if(/row-level|permission/i.test(res.error.message || '')) await verifyLogin(); render(); return; }
@@ -1081,7 +1110,7 @@ async function porDelete(d){
   S.porEdit = null; S.portions = S.portions.filter(x => x.id !== d.id); render(); fetchPortions();
 }
 function porEditor(){
-  const e = S.porEdit;
+  const e = S.porEdit, K = POR_KIND[e.kind];
   const inp = (fk, val, ph, max, cls, set) => {
     const el = h('input',{class:'field' + (cls ? ' ' + cls : ''), 'data-fk':fk, maxlength:max, placeholder:ph, 'aria-label':ph, autocomplete:'off', value:val});
     el.addEventListener('input', () => set(el.value));
@@ -1093,46 +1122,71 @@ function porEditor(){
     h('button',{class:'ib', type:'button', 'aria-label':'ინგრედიენტის წაშლა', onclick:() => { e.items.splice(i, 1); render(); }}, '×')));
   const d = S.portions.find(x => x.id === e.id);
   return h('div',{class:'pedit', style:'padding:12px 14px;border-top:1px solid var(--line)'},
-    inp('pen', e.name, 'კერძის სახელი', '120', null, v => { e.name = v; }),
+    inp('pen', e.name, K.name, '120', null, v => { e.name = v; }),
     rows,
     h('button',{class:'btn ghost', type:'button', onclick:() => { e.items.push({n:'', a:''}); render(); const el = document.querySelector('[data-fk="pin' + (e.items.length - 1) + '"]'); if(el) el.focus(); }}, '+ ინგრედიენტი'),
+    S.porCols ? h('label',{class:'yl'}, h('span',null,'გამოსავლიანობა'), inp('pyl', e.yield, 'მაგ. 2,100 კგ ან 12ც', '60', null, v => { e.yield = v; })) : null,
+    h('p',{class:'muted', style:'font-size:12px;margin:0'}, 'სექციის სათაური (მაგ. „ფოლიში:“): სახელი ორწერტილით, რაოდენობა ცარიელი.'),
     h('div',{class:'row2'},
       h('button',{class:'btn', type:'button', disabled:S.porBusy, onclick:porSave}, S.porBusy ? 'ინახება…' : 'შენახვა'),
       h('button',{class:'btn ghost', type:'button', onclick:() => { if(porDirty() && !confirm('ცვლილებები არ შეინახება. გავაუქმო?')) return; S.porEdit = null; render(); }}, 'გაუქმება')),
-    d ? h('button',{class:'btn bad', type:'button', disabled:S.porBusy, onclick:() => porDelete(d)}, 'კერძის წაშლა') : null);
+    d ? h('button',{class:'btn bad', type:'button', disabled:S.porBusy, onclick:() => porDelete(d)}, K.one === 'ნ/ფ' ? 'ნ/ფ-ის წაშლა' : 'კერძის წაშლა') : null);
+}
+function porTabSub(){
+  const np = porList('portion').length, ns = porList('semi').length;
+  return np || ns ? np + ' კერძი' + (ns ? ' · ' + ns + ' ნ/ფ' : '') : '';
 }
 function renderPortions(view){
   const admin = isAdmin();
-  if(S.portionsMissing){ view.append(h('div',{class:'note'}, admin ? 'პორციებისთვის ბაზაში ჯერ 16-portions.sql უნდა გაეშვას.' : 'პორციები ჯერ არ არის დამატებული.')); return; }
-  const q = h('input',{class:'field', type:'search', 'data-fk':'porq', placeholder:'ძებნა: კერძი ან ინგრედიენტი', 'aria-label':'ძებნა', autocomplete:'off', value:S.porQ});
+  if(S.portionsMissing){ view.append(h('div',{class:'note'}, admin ? 'კალკულაციისთვის ბაზაში ჯერ 16-portions.sql და 17-semi.sql უნდა გაეშვას.' : 'კალკულაცია ჯერ არ არის დამატებული.')); return; }
+  if(!POR_KIND[S.porKind]) S.porKind = 'portion';
+  const kind = S.porKind, K = POR_KIND[kind], list = porList(kind);
+  view.append(h('div',{class:'seg', role:'tablist'}, Object.keys(POR_KIND).map(k =>
+    h('button',{type:'button', role:'tab', 'aria-selected':String(k === kind), onclick:() => { if(k === kind) return; if(S.porEdit && porDirty() && !confirm('ცვლილებები არ შეინახება. გავაგრძელო?')) return; porSetKind(k); }},
+      POR_KIND[k].tab, h('small',null, String(porList(k).length))))));
+  if(kind === 'semi' && !S.porCols){ view.append(h('div',{class:'note'}, admin ? 'ნახევარფაბრიკატებისთვის ბაზაში ჯერ 17-semi.sql უნდა გაეშვას.' : 'ნახევარფაბრიკატები ჯერ არ არის დამატებული.')); return; }
+  const q = h('input',{class:'field', type:'search', 'data-fk':'porq', placeholder:'ძებნა: ' + K.one + ' ან ინგრედიენტი', 'aria-label':'ძებნა', autocomplete:'off', value:S.porQ});
   q.addEventListener('input', () => { S.porQ = q.value; render(); });
   view.append(h('div',{class:'porbar'}, q,
-    admin ? h('button',{class:'btn', type:'button', disabled:!!(S.porEdit && S.porEdit.id == null), onclick:() => { if(S.porEdit && porDirty() && !confirm('ცვლილებები არ შეინახება. გავაგრძელო?')) return; porStart(null); }}, '+ ახალი კერძი') : null));
-  if(admin && S.porEdit && S.porEdit.id == null) view.append(h('div',{class:'card', style:'padding:0;overflow:hidden'}, h('div',{style:'padding:12px 14px;font-weight:600'}, 'ახალი კერძი'), porEditor()));
+    admin ? h('button',{class:'btn', type:'button', disabled:!!(S.porEdit && S.porEdit.id == null), onclick:() => { if(S.porEdit && porDirty() && !confirm('ცვლილებები არ შეინახება. გავაგრძელო?')) return; porStart(null); }}, K.add) : null));
+  if(admin && S.porEdit && S.porEdit.id == null) view.append(h('div',{class:'card', style:'padding:0;overflow:hidden'}, h('div',{style:'padding:12px 14px;font-weight:600'}, K.add.replace('+ ', '')), porEditor()));
+  const semis = {}; for(const d of porList('semi')) semis[semiKey(d.name)] = d;
   const nq = porNorm(S.porQ);
+  const matches = d => { const items = d.items || []; return !nq || porNorm(d.name).includes(nq) || items.some(x => porNorm(x.n).includes(nq)); };
   let shown = 0;
-  for(const d of S.portions){
+  for(const d of list){
     const items = d.items || [];
-    const nameHit = !nq || porNorm(d.name).includes(nq);
-    const hits = nq ? items.map(x => porNorm(x.n).includes(nq)) : [];
-    if(nq && !nameHit && !hits.some(Boolean)) continue;
+    if(!matches(d)) continue;
     shown++;
+    const hits = nq ? items.map(x => porNorm(x.n).includes(nq)) : [];
     const editing = admin && S.porEdit && S.porEdit.id === d.id;
-    const box = h('details',{class:'grp por', open: editing || !!nq || S.porOpen.has(d.id)},
-      h('summary',{onclick:() => { if(box.open) S.porOpen.delete(d.id); else S.porOpen.add(d.id); }}, h('span',null, d.name), h('span',{class:'pill'}, items.length + ' ინგ.')));
+    const box = h('details',{class:'grp por', 'data-pid':d.id, open: editing || !!nq || S.porOpen.has(d.id)},
+      h('summary',{onclick:() => { if(box.open) S.porOpen.delete(d.id); else S.porOpen.add(d.id); }}, h('span',null, d.name), h('span',{class:'pill'}, items.filter(x => !isSub(x)).length + ' ინგ.')));
     if(editing) box.append(porEditor());
     else {
       if(!items.length) box.append(h('div',{class:'empty'}, 'ინგრედიენტები არ არის ჩაწერილი.'));
-      items.forEach((x, i) => box.append(h('div',{class:'ing' + (hits[i] ? ' hit' : '')}, h('span',null, x.n), h('b',null, x.a || '—'))));
-      if(admin) box.append(h('div',{class:'acts'}, h('button',{class:'btn ghost small', type:'button', onclick:() => { if(S.porEdit && porDirty() && !confirm('სხვა კერძის ცვლილებები არ შეინახება. გავაგრძელო?')) return; porStart(d); }}, 'რედაქტირება')));
+      items.forEach((x, i) => {
+        if(isSub(x)) return box.append(h('div',{class:'ing sub'}, x.n.replace(/:\s*$/, '')));
+        const target = semis[semiKey(x.n)] || null;
+        const nm = target && target.id !== d.id
+          ? h('button',{class:'lnk', type:'button', title:'რეცეპტის ნახვა', onclick:() => porJump(target)}, x.n, ' ›')
+          : h('span',null, x.n);
+        box.append(h('div',{class:'ing' + (hits[i] ? ' hit' : '')}, nm, h('b',null, x.a || '—')));
+      });
+      if(d.yield) box.append(h('div',{class:'ing yl'}, h('span',null,'გამოსავლიანობა'), h('b',null, d.yield)));
+      if(admin) box.append(h('div',{class:'acts'}, h('button',{class:'btn ghost small', type:'button', onclick:() => { if(S.porEdit && porDirty() && !confirm('სხვა ჩანაწერის ცვლილებები არ შეინახება. გავაგრძელო?')) return; porStart(d); }}, 'რედაქტირება')));
     }
     view.append(box);
   }
-  if(!S.portions.length) view.append(h('div',{class:'empty'}, admin ? 'კერძები ჯერ არ არის. დაამატე „+ ახალი კერძი“-თ.' : 'კერძები ჯერ არ არის დამატებული.'));
-  else if(!shown) view.append(h('div',{class:'empty'}, 'ვერაფერი მოიძებნა: „' + S.porQ.trim() + '“'));
+  if(!list.length) view.append(h('div',{class:'empty'}, admin ? 'ჯერ ცარიელია. დაამატე „' + K.add + '“-ით.' : 'ჯერ არაფერია დამატებული.'));
+  else if(!shown){
+    const other = kind === 'portion' ? 'semi' : 'portion', n = porList(other).filter(matches).length;
+    view.append(h('div',{class:'empty'}, 'ვერაფერი მოიძებნა: „' + S.porQ.trim() + '“',
+      n ? h('div',{style:'margin-top:10px'}, h('button',{class:'btn ghost small', type:'button', onclick:() => porSetKind(other)}, POR_KIND[other].in + ' მოიძებნა: ' + n)) : null));
+  }
   view.append(h('p',{class:'foot'}, admin
-    ? 'კერძზე შეეხე, რომ გაიშალოს. „რედაქტირება“-თი შეცვლი სახელს, ინგრედიენტებს და რაოდენობას. ცვლილებას ყველა მაშინვე ხედავს.'
-    : 'კერძზე შეეხე, რომ ინგრედიენტები და რაოდენობა ნახო. შეცვლა მხოლოდ ადმინს შეუძლია.'));
+    ? 'შეეხე, რომ გაიშალოს. „რედაქტირება“-თი შეცვლი სახელს, ინგრედიენტებს, რაოდენობას და გამოსავლიანობას. ხაზგასმულ ინგრედიენტზე (›) შეხებით მის ნ/ფ რეცეპტზე გადახვალ.'
+    : 'შეეხე, რომ ინგრედიენტები და რაოდენობა ნახო. ხაზგასმულ ინგრედიენტზე (›) შეხებით მის ნ/ფ რეცეპტზე გადახვალ. შეცვლა მხოლოდ ადმინს შეუძლია.'));
 }
 
 // ---------- ადმინი ----------
