@@ -251,6 +251,18 @@ textarea.field{height:auto;min-height:84px;padding:10px 12px;resize:vertical;lin
 .chatbox{position:sticky;bottom:0;display:flex;gap:8px;align-items:flex-end;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);margin-top:6px}
 .chatbox textarea{flex:1;min-height:44px;max-height:140px;resize:none;padding:10px 12px;line-height:1.35}
 .chatbox .btn{height:44px;min-width:44px;padding:0 12px;flex:none}
+.wo .row{align-items:flex-start;padding-top:10px;padding-bottom:10px}
+.wo .wt{flex:1;min-width:0}
+.wo .wt b{font-weight:600}
+.wo .wt .q{color:var(--accent);font-weight:600;margin-left:6px;white-space:nowrap}
+.wo .wt .r{font-size:14px;color:var(--ink);margin-top:2px;overflow-wrap:anywhere}
+.wo .wt .m{font-size:12px;color:var(--muted);margin-top:2px}
+.woform{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.woform .full{grid-column:1/-1}
+.woform label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 11px;font-size:13px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .chatmute{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-bottom:6px}
 .chatmute span{flex:1}
 .viewer{position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;color:#fff}
@@ -340,6 +352,7 @@ function errText(e){ const m = (e && (e.message || e.error_description)) || ''; 
 const S = {
   me:null, staff:[], groups:[], items:[], checks:{}, market:[],
   msup:[], mprod:[], mMissing:false, mOnly:ls.get('ck:monly', false), mEdit:false, mClosed:new Set(), mQ:'',
+  wo:[], woMissing:false, woBusy:false,
   chat:[], chatMissing:false, chatMore:false, chatMuted:null, chatSeen:ls.get('ck:chatSeen', 0), chatBusy:false, chatStick:true, chatSel:null,
   day: today(), tab: ls.get('ck:tab','mise'), onlyLeft:false, closed:new Set(),
   urls:{}, urlsAt:0, busy:new Set(), pick:null, live:false,
@@ -418,10 +431,10 @@ async function enter(uid){
   if(!S.me){ await sb.auth.signOut(); return showLogin('შედი თავიდან: აირჩიე სახელი და შეიყვანე PIN.'); }
   if(!S.me.active){ await sb.auth.signOut(); return showLogin('ეს ანგარიში გათიშულია. მიმართე ადმინს.'); }
   if(!(await verifyLogin())) return;
-  if(!['mise','clean','market','ann','chat','portions','shifts','att','admin'].includes(S.tab) || (S.tab === 'admin' && !isAdmin())) S.tab = 'mise';
+  if(!['mise','clean','market','wo','ann','chat','portions','shifts','att','admin'].includes(S.tab) || (S.tab === 'admin' && !isAdmin())) S.tab = 'mise';
   $('login').hidden = true; $('app').hidden = false;
   render();
-  await Promise.all([fetchStructure(), fetchChecks(), fetchNotes(), fetchDayNotes(), fetchMarket(), fetchShifts(), fetchAttendance(), fetchPortions(), fetchAnn(), fetchChat()]);
+  await Promise.all([fetchStructure(), fetchChecks(), fetchNotes(), fetchDayNotes(), fetchMarket(), fetchShifts(), fetchAttendance(), fetchPortions(), fetchAnn(), fetchChat(), fetchWriteoffs()]);
   subscribe();
   if(isAdmin()){ cleanupOldPhotos(); cleanupChatPhotos(); }
   pushCheck().then(pushAskOnce);
@@ -826,6 +839,7 @@ function subscribe(){
     .on('postgres_changes', {event:'*', schema:'public', table:'portions'}, () => later('p', fetchPortions))
     .on('postgres_changes', {event:'*', schema:'public', table:'announcements'}, () => later('an', fetchAnn))
     .on('postgres_changes', {event:'INSERT', schema:'public', table:'chat_messages'}, p => chatIncoming(p.new))
+    .on('postgres_changes', {event:'*', schema:'public', table:'writeoffs'}, () => later('wo', fetchWriteoffs))
     .on('postgres_changes', {event:'DELETE', schema:'public', table:'chat_messages'}, p => { if(p.old && p.old.id){ S.chat = S.chat.filter(m => m.id !== p.old.id); render(); } })
     .on('postgres_changes', {event:'UPDATE', schema:'public', table:'chat_messages'}, p => { const m = p.new && S.chat.find(x => x.id === p.new.id); if(m){ Object.assign(m, p.new); render(); } })
     .on('postgres_changes', {event:'*', schema:'public', table:'announcement_reads'}, () => later('ar', fetchAnn))
@@ -835,7 +849,7 @@ function subscribe(){
 document.addEventListener('visibilitychange', () => {
   if(document.visibilityState !== 'visible' || !S.me) return;
   if(S.day !== today() && lastToday !== today()){ lastToday = today(); S.day = today(); }
-  verifyLogin().then(ok => { if(ok){ fetchChecks(); fetchNotes(); fetchDayNotes(); fetchMarket(); fetchShifts(); fetchAttendance(); fetchPortions(); fetchAnn(); fetchChat(); } });
+  verifyLogin().then(ok => { if(ok){ fetchChecks(); fetchNotes(); fetchDayNotes(); fetchMarket(); fetchShifts(); fetchAttendance(); fetchPortions(); fetchAnn(); fetchChat(); fetchWriteoffs(); } });
 });
 
 // ---------- ფოტო ----------
@@ -1122,9 +1136,9 @@ function render(){
   $('dayLabel').textContent = dayText(S.day) + (isToday ? ' · დღეს' : '');
   $('todayBtn').hidden = isToday; $('nextDay').disabled = isToday;
   const tabs = $('tabs'), keepScroll = tabs.scrollLeft; tabs.textContent = '';
-  const list = TABS.concat([['ann','განცხადებები'], ['chat','ჩატი'], ['portions','კალკულაცია'], ['shifts','გრაფიკი']], hasAttTab() ? [['att','დასწრება']] : [], isAdmin() ? [['admin','ადმინი']] : []);
+  const list = TABS.concat([['wo','ჩამოწერა'], ['ann','განცხადებები'], ['chat','ჩატი'], ['portions','კალკულაცია'], ['shifts','გრაფიკი']], hasAttTab() ? [['att','დასწრება']] : [], isAdmin() ? [['admin','ადმინი']] : []);
   if(S.tab === 'att' && !hasAttTab()) S.tab = 'mise';
-  $('dayBar').hidden = S.tab === 'shifts' || S.tab === 'att' || S.tab === 'portions' || S.tab === 'ann' || S.tab === 'market' || S.tab === 'chat';
+  $('dayBar').hidden = S.tab === 'shifts' || S.tab === 'att' || S.tab === 'portions' || S.tab === 'ann' || S.tab === 'market' || S.tab === 'chat' || S.tab === 'wo';
   const scrollTab = S.lastTab !== S.tab; S.lastTab = S.tab;
   if(scrollTab && S.tab === 'chat') S.chatStick = true;
   for(const [k, label] of list){
@@ -1133,6 +1147,7 @@ function render(){
     else if(k === 'att'){ sub = attTabSub(); }
     else if(k === 'portions'){ sub = porTabSub(); }
     else if(k === 'ann'){ const n = annUnread().length; sub = n ? n + ' ახალი' : ''; }
+    else if(k === 'wo'){ const n = S.wo.filter(w => w.day === today()).length; sub = n ? 'დღეს ' + n : ''; }
     else if(k === 'chat'){ const n = chatUnread(); sub = n ? (n > 99 ? '99+' : n) + ' ახალი' : ''; }
     else if(k === 'shifts'){ const v = S.shifts[today() + '|' + S.me.id]; sub = v ? 'დღეს ' + v : ''; }
     else if(k !== 'admin'){ const [d,n] = counts(k); sub = d + '/' + n; }
@@ -1153,6 +1168,7 @@ function render(){
   else if(S.tab === 'portions') renderPortions(view);
   else if(S.tab === 'ann') renderAnn(view);
   else if(S.tab === 'chat') renderChat(view);
+  else if(S.tab === 'wo') renderWriteoffs(view);
   else renderChecks(view);
   S.rendering = false;
   if(S.tab === 'chat') chatAfterRender();
@@ -1672,6 +1688,155 @@ addEventListener('scroll', () => {
   if(S.tab !== 'chat' || S.rendering) return;
   S.chatStick = innerHeight + scrollY >= document.documentElement.scrollHeight - 120;
 }, {passive:true});
+
+// ---------- ჩამოწერა ----------
+// ყველა წერს: თარიღი, პროდუქტი, რაოდენობა, მიზეზი. ადმინი ბოლო 2 კვირას Excel-ად იღებს.
+const WO_DAYS = 14;
+const WO_REASONS = ['ვადაგასული', 'გაფუჭებული', 'დაზიანებული', 'დაიწვა / ვერ გამოვიდა', 'დაეცა', 'ხარისხი არ ვარგა'];
+async function fetchWriteoffs(){
+  const from = shiftDay(today(), -(WO_DAYS - 1));
+  const {data, error} = await sb.from('writeoffs').select('*').gte('day', from).order('day', {ascending:false}).order('created_at', {ascending:false}).limit(1000);
+  if(error){
+    if(/writeoffs|PGRST205|42P01/.test((error.code || '') + ' ' + (error.message || ''))){ S.woMissing = true; render(); }
+    else toast(errText(error));
+    return;
+  }
+  S.woMissing = false;
+  S.wo = data.slice().sort((a, b) => b.day.localeCompare(a.day) || String(b.created_at).localeCompare(String(a.created_at)));
+  render();
+}
+async function woAdd(row){
+  S.woBusy = true; render();
+  const {data, error} = await sb.from('writeoffs').insert({...row, created_by:S.me.id}).select().single();
+  S.woBusy = false;
+  if(error){ toast('ვერ ჩაიწერა: ' + errText(error)); render(); return false; }
+  S.wo = [data].concat(S.wo.filter(w => w.id !== data.id)).sort((a, b) => b.day.localeCompare(a.day) || String(b.created_at).localeCompare(String(a.created_at)));
+  toast('ჩამოწერა ჩაიწერა'); render();
+  return true;
+}
+async function woDelete(w){
+  if(!confirm('წაიშალოს: ' + w.product + ' (' + w.qty + ')?')) return;
+  S.wo = S.wo.filter(x => x.id !== w.id); render();
+  const {error} = await sb.from('writeoffs').delete().eq('id', w.id);
+  if(error){ toast(errText(error)); fetchWriteoffs(); }
+}
+const woCanDelete = w => isAdmin() || (w.created_by === S.me.id && Date.now() - Date.parse(w.created_at) < 24 * 3600e3);
+const woDate = d => d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4);
+
+// --- პატარა .xlsx გენერატორი (გარე სერვისის გარეშე; მონაცემი ტელეფონიდან არსად მიდის) ---
+const crcTable = (() => { const t = new Uint32Array(256); for(let n = 0; n < 256; n++){ let c = n; for(let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for(let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zipStore(files){ // [{name, data:Uint8Array}] → Blob (შეკუმშვის გარეშე)
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  for(const f of files){
+    const name = enc.encode(f.name), crc = crc32(f.data), sz = f.data.length;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, 0, true); lh.setUint16(12, 0x21, true); lh.setUint32(14, crc, true); lh.setUint32(18, sz, true); lh.setUint32(22, sz, true);
+    lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+    parts.push(new Uint8Array(lh.buffer), name, f.data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+    ch.setUint16(12, 0, true); ch.setUint16(14, 0x21, true); ch.setUint32(16, crc, true); ch.setUint32(20, sz, true); ch.setUint32(24, sz, true);
+    ch.setUint16(28, name.length, true); ch.setUint32(42, off, true);
+    central.push(new Uint8Array(ch.buffer), name);
+    off += 30 + name.length + sz;
+  }
+  const csz = central.reduce((n, a) => n + a.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, csz, true); end.setUint32(16, off, true);
+  return new Blob(parts.concat(central, [new Uint8Array(end.buffer)]), {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function makeXlsx(sheetName, head, rows, widths){
+  const x = v => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const col = i => String.fromCharCode(65 + i);
+  const cell = (v, r, c, st) => '<c r="' + col(c) + r + '" t="inlineStr"' + (st ? ' s="' + st + '"' : '') + '><is><t xml:space="preserve">' + x(v) + '</t></is></c>';
+  const sheetRows = [head].concat(rows).map((row, i) => '<row r="' + (i + 1) + '">' + row.map((v, c) => cell(v, i + 1, c, i ? 0 : 1)).join('') + '</row>').join('');
+  const last = col(head.length - 1) + (rows.length + 1);
+  const files = {
+    '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+    '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + x(sheetName).slice(0, 31) + '" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFCE4EC"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>',
+    'xl/worksheets/sheet1.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols><sheetData>' + sheetRows + '</sheetData><autoFilter ref="A1:' + last + '"/></worksheet>'
+  };
+  const enc = new TextEncoder();
+  return zipStore(Object.entries(files).map(([name, xml]) => ({name, data:enc.encode(xml)})));
+}
+async function saveFile(blob, name){
+  const file = new File([blob], name, {type:blob.type});
+  if(matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file], title:name}); return; }catch(e){ if(e && e.name === 'AbortError') return; }
+  }
+  const a = h('a',{href:URL.createObjectURL(blob), download:name});
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+}
+async function woExport(){
+  const to = today(), from = shiftDay(to, -(WO_DAYS - 1));
+  // ბაზიდან ახლიდან, რომ ფაილში ყველაფერი იყოს
+  const {data, error} = await sb.from('writeoffs').select('*').gte('day', from).lte('day', to).order('day').order('created_at').limit(5000);
+  if(error) return toast(errText(error));
+  const list = data.slice().sort((a, b) => a.day.localeCompare(b.day) || String(a.created_at).localeCompare(String(b.created_at)));
+  const rows = list.map(w => [woDate(w.day), w.product, w.qty, w.reason, nameOf(w.created_by), woDate(new Date(Date.parse(w.created_at) + 4 * 3600e3).toISOString().slice(0, 10)) + ' ' + hhmm(w.created_at)]);
+  const blob = makeXlsx('ჩამოწერა', ['თარიღი', 'პროდუქტი', 'რაოდენობა', 'მიზეზი', 'ვინ ჩაწერა', 'როდის ჩაიწერა'], rows, [12, 30, 14, 36, 16, 18]);
+  await saveFile(blob, 'chamowera_' + from + '_' + to + '.xlsx');
+  toast('Excel მზადაა: ' + list.length + ' ჩანაწერი');
+}
+function renderWriteoffs(view){
+  const admin = isAdmin();
+  if(S.woMissing){ view.append(h('div',{class:'note'}, admin ? 'ჩამოწერისთვის ბაზაში ჯერ 22-writeoffs.sql უნდა გაეშვას.' : 'ჩამოწერა ჯერ არ არის ჩართული.')); return; }
+  const D = S.drafts, k = f => 'wo_' + f;
+  const field = (f, attrs) => {
+    const el = h('input',Object.assign({class:'field', 'data-fk':k(f), autocomplete:'off', value:D[k(f)] != null ? D[k(f)] : ''}, attrs));
+    el.addEventListener('input', () => { D[k(f)] = el.value; });
+    return el;
+  };
+  const date = field('day', {type:'date', max:today(), min:admin ? null : shiftDay(today(), -(WO_DAYS - 1)), 'aria-label':'თარიღი', value:D[k('day')] || today()});
+  date.addEventListener('change', () => { D[k('day')] = date.value; });
+  const names = [...new Set(S.mprod.map(p => p.name).concat(S.wo.map(w => w.product)))].sort((a, b) => a.localeCompare(b, 'ka'));
+  const prod = field('product', {maxlength:'100', placeholder:'მაგ. მოცარელა', 'aria-label':'პროდუქტი', list:'woProducts'});
+  const qty = field('qty', {maxlength:'40', placeholder:'მაგ. 2 კგ, 5 ც', 'aria-label':'რაოდენობა'});
+  const reason = field('reason', {maxlength:'300', placeholder:'მიზეზი', 'aria-label':'მიზეზი'});
+  const chips = h('div',{class:'chips'}, WO_REASONS.map(r => h('button',{type:'button', 'aria-pressed':String((D[k('reason')] || '') === r), onclick:() => { D[k('reason')] = r; render(); }}, r)));
+  const submit = async e => {
+    e.preventDefault();
+    const row = {day:date.value || today(), product:prod.value.trim(), qty:qty.value.trim(), reason:reason.value.trim()};
+    if(!row.product || !row.qty || !row.reason) return toast('შეავსე პროდუქტი, რაოდენობა და მიზეზი');
+    if(row.day > today()) return toast('მომავალი თარიღი არ შეიძლება');
+    if(await woAdd(row)){ ['product', 'qty', 'reason'].forEach(f => delete D[k(f)]); render(); const el = document.querySelector('[data-fk="wo_product"]'); if(el) el.focus(); }
+  };
+  view.append(h('form',{class:'card', autocomplete:'off', onsubmit:submit},
+    h('h2',null,'ახალი ჩამოწერა'),
+    h('div',{class:'woform'},
+      h('label',null,'თარიღი', date),
+      h('label',null,'რაოდენობა', qty),
+      h('label',{class:'full'},'პროდუქტი', prod),
+      h('label',{class:'full'},'მიზეზი', reason),
+      h('div',{class:'full'}, chips),
+      h('button',{class:'btn full', type:'submit', disabled:S.woBusy}, S.woBusy ? 'იწერება…' : 'ჩაწერა')),
+    h('datalist',{id:'woProducts'}, names.map(n => h('option',{value:n})))));
+  if(admin) view.append(h('div',{class:'add'}, h('button',{class:'btn ghost', type:'button', onclick:woExport}, '⬇ Excel: ბოლო 2 კვირა')));
+  if(!S.wo.length){ view.append(h('div',{class:'empty'}, 'ბოლო 2 კვირაში ჩამოწერა არ ყოფილა.')); }
+  let day = null, box = null;
+  for(const w of S.wo){
+    if(w.day !== day){
+      day = w.day;
+      const n = S.wo.filter(x => x.day === day).length;
+      box = h('details',{class:'grp wo', open:true}, h('summary',null, h('span',null, dayText(day) + (day === today() ? ' · დღეს' : '')), h('span',{class:'pill grey'}, String(n))));
+      view.append(box);
+    }
+    box.append(h('div',{class:'row'},
+      h('div',{class:'wt'}, h('div',null, h('b',null, w.product), h('span',{class:'q'}, w.qty)), h('div',{class:'r'}, w.reason),
+        h('div',{class:'m'}, nameOf(w.created_by) + ' · ' + hhmm(w.created_at))),
+      woCanDelete(w) ? h('button',{class:'del', type:'button', 'aria-label':'წაშლა: ' + w.product, onclick:() => woDelete(w)}, '×') : null));
+  }
+  view.append(h('p',{class:'foot'}, admin
+    ? 'ჩანს ბოლო 2 კვირა. Excel-ში იწერება თარიღი, პროდუქტი, რაოდენობა, მიზეზი და ვინ ჩაწერა. წაშლა ადმინს ყოველთვის შეუძლია.'
+    : 'ჩაწერე, რა ჩამოიწერა და რატომ. საკუთარი ჩანაწერის წაშლა 24 საათის განმავლობაში შეგიძლია.'));
+}
 
 // ---------- ადმინი ----------
 async function rpc(fn, args, okMsg){
