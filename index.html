@@ -194,6 +194,9 @@ textarea.field{height:auto;min-height:84px;padding:10px 12px;resize:vertical;lin
 /* ფანჯრები */
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .sheet .panel{background:var(--surface);width:100%;max-width:640px;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:grid;gap:12px}
+.btn.inst{width:100%;margin-top:18px;display:flex;align-items:center;justify-content:center;gap:8px}
+.isteps{margin:0;padding-left:22px;display:grid;gap:10px;font-size:15px;line-height:1.4}
+.isteps svg{vertical-align:-3px}
 .viewer{position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;color:#fff}
 .viewer img{max-width:100%;max-height:80vh;border-radius:8px}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:40;max-width:90vw;text-align:center}
@@ -212,6 +215,7 @@ textarea.field{height:auto;min-height:84px;padding:10px 12px;resize:vertical;lin
       <div class="err" id="pinErr"></div>
       <button class="btn" type="submit" id="pinBtn">შესვლა</button>
     </form>
+    <button class="btn ghost inst" id="installBtn" type="button" hidden>აპად დამატება ტელეფონზე</button>
   </div>
 </section>
 
@@ -1228,6 +1232,52 @@ async function cleanupOldPhotos(){
 }
 
 // ---------- ჩემი მენიუ ----------
+// ---------- აპად დამატება ----------
+// Android/Chrome: ბრაუზერი თვითონ გვაძლევს დამატების ფანჯარას (beforeinstallprompt).
+// iPhone: Apple ამის საშუალებას არ იძლევა, ამიტომ ვაჩვენებთ მოკლე ინსტრუქციას.
+let installEvt = null;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => !/android/i.test(navigator.userAgent) && (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+const inAppBrowser = () => /FBAN|FBAV|FB_IAB|Instagram|Messenger|Line\/|Telegram|; wv\)/i.test(navigator.userAgent);
+function updateInstallBtn(){ $('installBtn').hidden = isStandalone(); }
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; updateInstallBtn(); });
+window.addEventListener('appinstalled', () => { installEvt = null; updateInstallBtn(); toast('აპი დაემატა მთავარ ეკრანზე'); });
+async function installApp(){
+  if(installEvt){
+    const ev = installEvt; installEvt = null;
+    try{ ev.prompt(); const r = await ev.userChoice; if(r && r.outcome === 'accepted') toast('აპი ემატება მთავარ ეკრანზე'); }catch(e){ showInstallHelp(); }
+    updateInstallBtn(); return;
+  }
+  showInstallHelp();
+}
+function shareIcon(){ const s = document.createElementNS('http://www.w3.org/2000/svg','svg'); s.setAttribute('width','18'); s.setAttribute('height','18'); s.setAttribute('viewBox','0 0 24 24'); s.setAttribute('fill','none'); s.setAttribute('stroke','currentColor'); s.setAttribute('stroke-width','2'); s.setAttribute('aria-label','გაზიარება'); s.innerHTML = '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v8h14v-8"/>'; return s; }
+function showInstallHelp(){
+  const close = () => sheet.remove();
+  let title, steps;
+  if(inAppBrowser()){
+    title = 'ჯერ ბრაუზერში გახსენი';
+    steps = [['ზემოთ ან ქვემოთ დააჭირე ', h('b',null,'⋯'), ' ან ', h('b',null,'⋮'), ' მენიუს'],
+             ['აირჩიე ', h('b',null, isIOS() ? '„Open in Safari“' : '„Open in Chrome“'), ' (ან „Open in browser“)'],
+             ['ბრაუზერში ისევ დააჭირე „აპად დამატება ტელეფონზე“']];
+  } else if(isIOS()){
+    title = 'iPhone-ზე დამატება';
+    steps = [['დააჭირე ', h('b',null,'გაზიარების'), ' ღილაკს ', shareIcon(), ' (Safari-ში ქვემოთ, iPad-ზე ზემოთ)'],
+             ['ჩამოსქროლე და აირჩიე ', h('b',null,'„Add to Home Screen“'), ' („მთავარ ეკრანზე დამატება“)'],
+             ['დააჭირე ', h('b',null,'„Add“'), '. მთავარ ეკრანზე გამოჩნდება Candy-ის აიკონი']];
+  } else {
+    title = 'ტელეფონზე დამატება';
+    steps = [['ზემოთ მარჯვნივ დააჭირე ', h('b',null,'⋮'), ' მენიუს'],
+             ['აირჩიე ', h('b',null,'„Add to Home screen“'), ' ან ', h('b',null,'„Install app“')],
+             ['დაადასტურე. მთავარ ეკრანზე გამოჩნდება Candy-ის აიკონი']];
+  }
+  const sheet = h('div',{class:'sheet', onclick:e => { if(e.target === sheet) close(); }},
+    h('div',{class:'panel'}, h('b',null, title), h('ol',{class:'isteps'}, steps.map(st => h('li',null, st))),
+      h('button',{class:'btn', type:'button', onclick:close}, 'გასაგებია')));
+  $('overlay').append(sheet);
+}
+$('installBtn').addEventListener('click', installApp);
+updateInstallBtn();
+
 $('meBtn').addEventListener('click', () => {
   const pin = h('input',{class:'field', type:'password', inputmode:'numeric', maxlength:'6', placeholder:'ახალი PIN (6 ციფრი)', 'aria-label':'ახალი PIN'});
   const close = () => sheet.remove();
@@ -1237,6 +1287,7 @@ $('meBtn').addEventListener('click', () => {
       h('span',{class:'muted', style:'font-size:13px'}, S.live ? 'ცოცხალი განახლება ჩართულია' : 'ცოცხალი განახლება ჯერ არ დაკავშირებულა'),
       h('form',{class:'add', autocomplete:'off', onsubmit:async e => { e.preventDefault(); if(!/^\d{6}$/.test(pin.value)) return toast('PIN უნდა იყოს 6 ციფრი'); if(await rpc('my_set_pin',{p_pin:pin.value}, 'PIN შეიცვალა')) close(); }},
         pin, h('button',{class:'btn', type:'submit'},'PIN შეცვლა')),
+      isStandalone() ? null : h('button',{class:'btn ghost', type:'button', onclick:() => { close(); installApp(); }}, 'აპად დამატება ტელეფონზე'),
       h('button',{class:'btn ghost', type:'button', onclick:async () => { close(); if(channel) sb.removeChannel(channel); await sb.auth.signOut(); S.me = null; S.pick = null; $('pinForm').hidden = true; showLogin(); }}, 'გასვლა'),
       h('button',{class:'btn ghost', type:'button', onclick:close}, 'დახურვა')));
   $('overlay').append(sheet);
