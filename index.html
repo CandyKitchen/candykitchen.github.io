@@ -71,6 +71,8 @@ h1{font-size:18px;font-weight:700;margin:0}
 .ann .who{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .ann .who span{padding:2px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line)}
 .ann .who span.ok{border-color:var(--accent);color:var(--accent)}
+.pushrow{display:flex;align-items:center;gap:10px;font-size:14px}
+.pushrow span{flex:1}
 .annpop .panel{max-height:85vh;overflow:auto}
 .annpop .ann{margin:0}
 .tabs{display:flex;gap:2px;margin-top:8px;overflow-x:auto}
@@ -312,7 +314,7 @@ const S = {
   week:null, shifts:{}, shiftsMissing:false, shiftDrafts:{},
   month:null, att:{}, attShifts:{}, attWho:null, attMissing:false, attBusy:false, attDay:null, attDraft:null,
   portions:[], portionsMissing:false, porQ:'', porOpen:new Set(), porEdit:null, porBusy:false, porKind:ls.get('ck:pork','portion'), porCols:true,
-  ann:[], annReads:[], annMissing:false, annBusy:false, annShown:new Set()
+  ann:[], annReads:[], annMissing:false, annBusy:false, annShown:new Set(), push:'unknown', pushMissing:false, pushStatus:null
 };
 const isAdmin = () => !!S.me && S.me.role === 'admin';
 const nameOf = id => { const s = S.staff.find(x => x.id === id); if(!s) return 'უცნობი'; return s.name + (dupName(s) && s.role === 'admin' ? ' (ადმ.)' : ''); };
@@ -387,6 +389,7 @@ async function enter(uid){
   await Promise.all([fetchStructure(), fetchChecks(), fetchNotes(), fetchDayNotes(), fetchMarket(), fetchShifts(), fetchAttendance(), fetchPortions(), fetchAnn()]);
   subscribe();
   if(isAdmin()) cleanupOldPhotos();
+  pushCheck().then(pushAskOnce);
 }
 
 // ---------- მონაცემები ----------
@@ -1224,7 +1227,7 @@ async function fetchAnn(){
   }
   if(seq !== annSeq) return;
   S.annMissing = false; S.ann = a.data; S.annReads = r.data;
-  render(); annPopup();
+  render(); annPopup(); fetchPushStatus();
 }
 const annReadBy = (id, uid) => S.annReads.some(r => r.announcement_id === id && r.staff_id === uid);
 const annUnread = () => S.me ? S.ann.filter(a => a.created_by !== S.me.id && !annReadBy(a.id, S.me.id)) : [];
@@ -1280,6 +1283,7 @@ async function annPost(text){
   S.annBusy = false;
   if(error){ toast(errText(error)); if(/row-level|permission/i.test(error.message || '')) await verifyLogin(); render(); return false; }
   S.ann = [data].concat(S.ann.filter(a => a.id !== data.id)); toast('განცხადება გამოქვეყნდა'); render(); fetchAnn();
+  pushSend(data.id);
   return true;
 }
 async function annDelete(a){
@@ -1299,6 +1303,7 @@ function renderAnn(view){
       h('div',{class:'add', style:'margin:0'}, ta,
         h('button',{class:'btn', type:'button', disabled:S.annBusy, onclick:async () => { if(await annPost(ta.value)){ delete S.drafts[key]; ta.value = ''; render(); } }}, S.annBusy ? 'იგზავნება…' : 'გამოქვეყნება'))));
   }
+  view.append(pushCard());
   const unread = annUnread();
   if(unread.length > 1) view.append(h('div',{class:'add'}, h('button',{class:'btn ghost', type:'button', onclick:() => annMarkRead(unread.map(a => a.id))}, 'ყველა წავიკითხე (' + unread.length + ')')));
   if(!S.ann.length) view.append(h('div',{class:'empty'}, admin ? 'განცხადებები ჯერ არ არის. დაწერე ზემოთ.' : 'განცხადებები ჯერ არ არის.'));
@@ -1451,6 +1456,121 @@ function showInstallHelp(){
 $('installBtn').addEventListener('click', installApp);
 updateInstallBtn();
 
+// ---------- შეტყობინებები ტელეფონზე (push) ----------
+// ტელეფონი იწერს თავის „მისამართს“ (save_push_sub); ადმინის განცხადებისას Supabase-ის ფუნქცია send-push
+// ყველას უგზავნის შეტყობინებას. iPhone-ზე მუშაობს მხოლოდ მთავარ ეკრანზე დამატებულ აპში (iOS 16.4+).
+const VAPID_PUBLIC = 'BCnAJUT88p1LG0Cz55p6apJOqPZwgMTfuTuHOB4860VSLg5DL1byyy4iUj9LSVf6MYcpDMBHtFCtZg6PB1Tgz70';
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let swReg = null;
+async function swReady(){
+  if(!('serviceWorker' in navigator)) return null;
+  try{ swReg = swReg || await navigator.serviceWorker.register('sw.js'); return swReg; }catch(e){ return null; }
+}
+if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
+  if(e.data && e.data.type === 'open-ann' && S.me){ S.tab = 'ann'; ls.set('ck:tab', 'ann'); render(); fetchAnn(); }
+});
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function pushCheck(){
+  if(!pushSupported()){ S.push = isIOS() && !isStandalone() ? 'install' : 'unsupported'; render(); return; }
+  if(Notification.permission === 'denied'){ S.push = 'denied'; render(); return; }
+  const reg = await swReady(), sub = reg && await reg.pushManager.getSubscription().catch(() => null);
+  if(sub && Notification.permission === 'granted'){ S.push = 'on'; savePushSub(sub, true); } // მისამართი ამ ადამიანზე დარჩეს
+  else S.push = 'off';
+  render();
+}
+async function savePushSub(sub, quiet){
+  const j = sub.toJSON();
+  const {error} = await sb.rpc('save_push_sub', {p_endpoint:j.endpoint, p_p256dh:j.keys.p256dh, p_auth:j.keys.auth});
+  if(error){
+    if(/PGRST202|save_push_sub/.test((error.code || '') + ' ' + (error.message || ''))){ S.pushMissing = true; render(); }
+    if(!quiet) toast(S.pushMissing ? 'შეტყობინებები ბაზაში ჯერ არ არის ჩართული (19-push.sql)' : errText(error));
+    return false;
+  }
+  S.pushMissing = false; return true;
+}
+async function pushEnable(){
+  if(!pushSupported()) return pushCheck();
+  let perm;
+  try{ perm = await Notification.requestPermission(); }catch(e){ perm = Notification.permission; }
+  if(perm !== 'granted'){ S.push = perm === 'denied' ? 'denied' : 'off'; render(); return toast('შეტყობინებებზე ნებართვა არ მიეცა'); }
+  S.push = 'busy'; render();
+  try{
+    const reg = await swReady(); if(!reg) throw new Error('ფონური ფაილი ვერ ჩაიტვირთა');
+    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64u(VAPID_PUBLIC)});
+    const ok = await savePushSub(sub);
+    S.push = ok ? 'on' : 'off';
+    if(ok) toast('შეტყობინებები ჩართულია');
+  }catch(e){ S.push = 'off'; toast('ვერ ჩაირთო: ' + (e.message || e)); }
+  render();
+}
+async function pushDisable(){
+  S.push = 'busy'; render();
+  try{
+    const reg = await swReady(), sub = reg && await reg.pushManager.getSubscription();
+    if(sub){ await sb.rpc('remove_push_sub', {p_endpoint:sub.endpoint}); await sub.unsubscribe(); }
+    toast('შეტყობინებები გამოირთო');
+  }catch(e){ toast(errText(e)); }
+  S.push = 'off'; render();
+}
+async function pushForget(){ // გასვლისას ეს ტელეფონი ამ ადამიანს აღარ ეკუთვნის
+  try{ const reg = swReg, sub = reg && await reg.pushManager.getSubscription(); if(sub) await sb.rpc('remove_push_sub', {p_endpoint:sub.endpoint}); }catch(e){}
+}
+async function pushSend(id){
+  try{
+    const {data, error} = await sb.functions.invoke('send-push', {body:{id}});
+    if(error){
+      let msg = error.message || '';
+      try{ const j = await error.context.json(); if(j && j.error) msg = j.error; }catch(e){}
+      return toast('გამოქვეყნდა, მაგრამ ტელეფონებზე შეტყობინება ვერ გაიგზავნა: ' + msg);
+    }
+    toast('გამოქვეყნდა · შეტყობინება გაეგზავნა ' + (data && data.sent || 0) + ' ტელეფონს');
+  }catch(e){ toast('გამოქვეყნდა, მაგრამ ტელეფონებზე შეტყობინება ვერ გაიგზავნა'); }
+}
+async function fetchPushStatus(){
+  if(!isAdmin()) return;
+  const {data, error} = await sb.rpc('admin_push_status');
+  if(error) return;
+  S.pushStatus = {}; for(const r of data || []) S.pushStatus[r.staff_id] = r.devices; render();
+}
+function pushCard(){
+  const st = S.push;
+  const t = {
+    on: ['ჩართულია ✓ ახალ განცხადებაზე ტელეფონზე შეტყობინება მოგივა, აპი დახურულიც რომ იყოს.', h('button',{class:'btn ghost small', type:'button', onclick:pushDisable}, 'გამორთვა')],
+    off: ['ჩართე, რომ ახალ განცხადებაზე ტელეფონზე შეტყობინება მოგივიდეს, აპი დახურულიც რომ იყოს.', h('button',{class:'btn small', type:'button', onclick:pushEnable}, 'ჩართვა')],
+    busy: ['ერთი წამი…', null],
+    install: ['iPhone-ზე შეტყობინებისთვის ჯერ დაამატე აპი მთავარ ეკრანზე, გახსენი იქიდან და აქ დააჭირე „ჩართვა“.', h('button',{class:'btn small', type:'button', onclick:installApp}, 'აპად დამატება')],
+    denied: [isIOS() ? 'შეტყობინებები დაბლოკილია. ჩართე: Settings → Notifications → Candy Kitchen.' : 'შეტყობინებები დაბლოკილია. ჩართე: Chrome → ⋮ → Settings → Site settings → Notifications → candykitchen.github.io → Allow.', null],
+    unsupported: ['ეს ბრაუზერი შეტყობინებებს ვერ იღებს. Android-ზე გახსენი Chrome-ში, iPhone-ზე Safari-ში და დაამატე აპად.', null],
+    unknown: ['ვამოწმებ…', null]
+  }[st] || ['', null];
+  const card = h('div',{class:'card pushc'}, h('h2',null,'შეტყობინებები ტელეფონზე'),
+    S.pushMissing ? h('div',{class:'note', style:'margin:0 0 8px'}, isAdmin() ? 'ბაზაში ჯერ 19-push.sql უნდა გაეშვას.' : 'შეტყობინებები ჯერ არ არის ჩართული.') : null,
+    h('div',{class:'pushrow'}, h('span',null, t[0]), t[1]));
+  if(isAdmin() && S.pushStatus){
+    const ppl = S.staff.filter(p => p.active);
+    const on = ppl.filter(p => S.pushStatus[p.id]), off = ppl.filter(p => !S.pushStatus[p.id]);
+    card.append(h('div',{class:'muted', style:'font-size:13px;margin-top:10px'},
+      'ჩართული აქვს: ', on.length ? on.map(p => nameOf(p.id)).join(', ') : 'ჯერ არავის', h('br'),
+      off.length ? 'არ აქვს (მათ მხოლოდ აპის გახსნისას ამოუხტებათ): ' + off.map(p => nameOf(p.id)).join(', ') : 'ყველას აქვს ჩართული ✓'));
+  }
+  return card;
+}
+// ერთხელ ვკითხოთ შესვლის შემდეგ, თუ ჯერ არ ჩაურთავს
+function pushAskOnce(){
+  if(!S.me || S.annMissing || S.pushMissing || ls.get('ck:pushAsked', false) || !['off', 'install'].includes(S.push)) return;
+  if(document.querySelector('.sheet')) return setTimeout(pushAskOnce, 4000);
+  ls.set('ck:pushAsked', true);
+  const close = () => sheet.remove();
+  const sheet = h('div',{class:'sheet', onclick:e => { if(e.target === sheet) close(); }},
+    h('div',{class:'panel'}, h('b',{style:'font-size:17px'}, 'ჩავრთოთ შეტყობინებები?'),
+      h('span',null, S.push === 'install'
+        ? 'მნიშვნელოვანი განცხადებები ტელეფონზე რომ მოგივიდეს, iPhone-ზე ჯერ აპი უნდა დაამატო მთავარ ეკრანზე.'
+        : 'მნიშვნელოვანი განცხადებები ტელეფონზე მოგივა, აპი დახურულიც რომ იყოს.'),
+      h('button',{class:'btn', type:'button', onclick:() => { close(); S.push === 'install' ? installApp() : pushEnable(); }}, S.push === 'install' ? 'აპად დამატება' : 'ჩართვა'),
+      h('button',{class:'btn ghost', type:'button', onclick:close}, 'არა ახლა')));
+  $('overlay').append(sheet);
+}
+
 $('meBtn').addEventListener('click', () => {
   const pin = h('input',{class:'field', type:'password', inputmode:'numeric', maxlength:'6', placeholder:'ახალი PIN (6 ციფრი)', 'aria-label':'ახალი PIN'});
   const close = () => sheet.remove();
@@ -1461,7 +1581,7 @@ $('meBtn').addEventListener('click', () => {
       h('form',{class:'add', autocomplete:'off', onsubmit:async e => { e.preventDefault(); if(!/^\d{6}$/.test(pin.value)) return toast('PIN უნდა იყოს 6 ციფრი'); if(await rpc('my_set_pin',{p_pin:pin.value}, 'PIN შეიცვალა')) close(); }},
         pin, h('button',{class:'btn', type:'submit'},'PIN შეცვლა')),
       isStandalone() ? null : h('button',{class:'btn ghost', type:'button', onclick:() => { close(); installApp(); }}, 'აპად დამატება ტელეფონზე'),
-      h('button',{class:'btn ghost', type:'button', onclick:async () => { close(); if(channel) sb.removeChannel(channel); await sb.auth.signOut(); S.me = null; S.pick = null; $('pinForm').hidden = true; showLogin(); }}, 'გასვლა'),
+      h('button',{class:'btn ghost', type:'button', onclick:async () => { close(); await pushForget(); if(channel) sb.removeChannel(channel); await sb.auth.signOut(); S.me = null; S.pick = null; $('pinForm').hidden = true; showLogin(); }}, 'გასვლა'),
       h('button',{class:'btn ghost', type:'button', onclick:close}, 'დახურვა')));
   $('overlay').append(sheet);
 });
@@ -1476,6 +1596,8 @@ setInterval(() => { const t = today(); if(t !== lastToday){ const follow = S.day
 
 // ---------- გაშვება ----------
 (async () => {
+  if(new URLSearchParams(location.search).get('tab') === 'ann'){ S.tab = 'ann'; ls.set('ck:tab', 'ann'); history.replaceState(null, '', location.pathname); }
+  swReady();
   try{ await loadStaff(); }catch(e){ showLogin(errText(e)); return; }
   const {data} = await sb.auth.getSession();
   if(data && data.session) enter(data.session.user.id); else showLogin();
