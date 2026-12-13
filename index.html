@@ -351,7 +351,7 @@ function errText(e){ const m = (e && (e.message || e.error_description)) || ''; 
 // ---------- მდგომარეობა ----------
 const S = {
   me:null, staff:[], groups:[], items:[], checks:{}, market:[],
-  msup:[], mprod:[], mMissing:false, mOnly:ls.get('ck:monly', false), mEdit:false, mClosed:new Set(), mQ:'',
+  msup:[], mprod:[], mMissing:false, mOnly:ls.get('ck:monly', false), mEdit:false, mClosed:new Set(), mQ:'', cQ:'',
   wo:[], woMissing:false, woBusy:false,
   chat:[], chatMissing:false, chatMore:false, chatMuted:null, chatSeen:ls.get('ck:chatSeen', 0), chatBusy:false, chatStick:true, chatSel:null,
   day: today(), tab: ls.get('ck:tab','mise'), onlyLeft:false, closed:new Set(),
@@ -1180,16 +1180,28 @@ function renderChecks(view){
   if(!S.items.length){ view.append(h('p',{class:'muted'},'იტვირთება…')); return; }
   view.append(h('div',{class:'bar'},
     h('label',{class:'only'}, h('input',{type:'checkbox', checked:S.onlyLeft, onchange:e => { S.onlyLeft = e.target.checked; render(); }}), 'მხოლოდ დარჩენილი')));
+  const q = S.tab === 'mise' ? S.cQ.trim().toLowerCase() : '';
+  if(S.tab === 'mise'){
+    const srch = h('input',{class:'field', type:'search', 'data-fk':'csearch', placeholder:'ძებნა: პუნქტის სახელი', 'aria-label':'მიზანპლასში ძებნა', autocomplete:'off', enterkeyhint:'search', value:S.cQ});
+    srch.addEventListener('input', () => { S.cQ = srch.value; render(); });
+    view.append(h('div',{class:'add', style:'margin:0 0 12px'}, srch));
+  }
   if(!can) view.append(h('div',{class:'note'},'ეს წინა დღის ჩანაწერია, მხოლოდ სანახავად.'));
   const [d, n] = counts(S.tab);
   const bar = h('span'); bar.style.width = (n ? Math.round(d/n*100) : 0) + '%';
   view.append(h('div',{class:'progress'}, bar));
+  let found = 0;
   for(const g of sectionGroups(S.tab)){
     const done = g.items.filter(it => stOf(S.checks[it.id]) === '+').length;
-    const rows = S.onlyLeft ? g.items.filter(it => stOf(S.checks[it.id]) !== '+') : g.items;
-    const det = h('details',{class:'grp', open:!S.closed.has(g.key)},
+    let rows = S.onlyLeft ? g.items.filter(it => stOf(S.checks[it.id]) !== '+') : g.items;
+    // ძებნა: სექციის სახელი თუ ემთხვევა, მთელი სექცია ჩანს; თორემ მხოლოდ შესაბამისი პუნქტები
+    if(q && !String(g.title).toLowerCase().includes(q)) rows = rows.filter(it => it.name.toLowerCase().includes(q));
+    if(q && !rows.length) continue;
+    found += rows.length;
+    const det = h('details',{class:'grp', open:!!q || !S.closed.has(g.key)},
       h('summary',null, h('span',null,g.title), h('span',{class:'pill' + (done === g.items.length ? ' done' : '')}, done + '/' + g.items.length)));
-    det.addEventListener('toggle', () => { det.open ? S.closed.delete(g.key) : S.closed.add(g.key); });
+    // ძებნისას სექციები იძულებით ღიაა, ამიტომ მაშინ დაკეცვის მდგომარეობას არ ვიმახსოვრებთ
+    if(!q) det.addEventListener('toggle', () => { det.open ? S.closed.delete(g.key) : S.closed.add(g.key); });
     if(!rows.length) det.append(h('div',{class:'empty'}, g.items.length ? 'ყველაფერი გაკეთდა' : 'პუნქტები არ არის'));
     for(const it of rows){
       const c = S.checks[it.id], busy = S.busy.has(it.id);
@@ -1215,7 +1227,8 @@ function renderChecks(view){
     }
     view.append(det);
   }
-  if(S.tab === 'mise') renderDayNotes(view, can);
+  if(q && !found) view.append(h('div',{class:'empty'}, '„' + S.cQ.trim() + '“ ვერ მოიძებნა' + (S.onlyLeft ? ' დარჩენილებში. მოხსენი „მხოლოდ დარჩენილი“.' : '.')));
+  if(S.tab === 'mise' && !q) renderDayNotes(view, can);
   view.append(h('p',{class:'foot'}, '+ გაკეთდა, − არ არის. იგივე ღილაკზე მეორედ დაჭერა ნიშანს ხსნის. სია ყოველდღე თავიდან იწყება, დღე იცვლება დილის 05:00-ზე. ნიშნის შეცვლა შეუძლია მხოლოდ იმას, ვინც დასვა, ან ადმინს.'));
 }
 
