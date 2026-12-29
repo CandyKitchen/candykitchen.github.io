@@ -367,7 +367,11 @@ const S = {
 const isAdmin = () => !!S.me && S.me.role === 'admin';
 const nameOf = id => { const s = S.staff.find(x => x.id === id); if(!s) return 'უცნობი'; return s.name + (dupName(s) && s.role === 'admin' ? ' (ადმ.)' : ''); };
 const dupName = s => S.staff.filter(x => x.name === s.name && x.active).length > 1;
-const canEditDay = () => S.day === today() || isAdmin();
+// მიზანპლასში ნებისმიერ დღეს და ნებისმიერ ნიშანს ყველა ცვლის; დალაგებაში მხოლოდ თავისას და მხოლოდ დღეს (23-mise-open.sql)
+const canEditDay = sec => sec === 'mise' || S.day === today() || isAdmin();
+const secOf = item => (S.groups.find(g => g.key === item.grp) || {}).section;
+// დრო; თუ ჩანაწერი სხვა დღეს გაკეთდა, თარიღიც
+const whenOf = iso => { const t = Date.parse(iso); return (t && dayOf(t) !== S.day ? ddmm(new Date(t + 4*3600e3).toISOString().slice(0,10)) + ' ' : '') + hhmm(iso); };
 const TABS = [['mise','მიზანპლასი'],['clean','დალაგება'],['market','ბაზარი']];
 // სამზარეულოს პოზიციები: მხოლოდ ეს 5 (ბაზაც მხოლოდ ამათ იღებს)
 const STATIONS = ['Sous Chef','Brand Chef','Exclusive Chef','Chef de Partie','Pizzaiolo Chef'];
@@ -476,10 +480,11 @@ async function fetchNotes(){
   if(day !== S.day) return;
   S.notesMissing = false;
   const m = {}; for(const n of data) m[n.item_id] = n;
-  S.notes = m; render();
+  S.notes = m; S.notesDay = day; render();
 }
 async function saveNote(item, patch, quiet){
-  if(!canEditDay()) return render();
+  if(!canEditDay('mise')) return render();
+  if(S.notesDay !== S.day){ toast('იტვირთება, ერთი წამი…'); return render(); } // სანამ ამ დღის ჩანაწერები არ მოსულა, ძველს ცარიელით არ გადავაწერთ
   const day = S.day, cur = S.notes[item.id] || {};
   const next = {flag:cur.flag || '', qty:cur.qty || '', ...patch};
   S.notes[item.id] = {...cur, ...next, item_id:item.id};
@@ -522,8 +527,8 @@ function renderDayNotes(view, can){
   for(const n of S.dayNotes){
     const own = n.created_by === S.me.id;
     card.append(h('div',{class:'dn'},
-      h('div',{class:'tx'}, n.text, h('span',{class:'who'}, nameOf(n.created_by) + ' · ' + hhmm(n.created_at))),
-      (isAdmin() || (own && S.day === today())) ? h('button',{class:'del', type:'button', 'aria-label':'შენიშვნის წაშლა', onclick:() => removeDayNote(n)}, '×') : null));
+      h('div',{class:'tx'}, n.text, h('span',{class:'who'}, nameOf(n.created_by) + ' · ' + whenOf(n.created_at))),
+      (isAdmin() || own) ? h('button',{class:'del', type:'button', 'aria-label':'შენიშვნის წაშლა', onclick:() => removeDayNote(n)}, '×') : null));
   }
   if(can){
     const key = 'daynote';
@@ -901,8 +906,9 @@ async function getPhoto(item){
 // და იგზავნება ბოლო დაჭერილი მდგომარეობა. ასე სწრაფი დაჭერები არ იკარგება და არ ხტება.
 async function onMark(item, st){
   const c = S.checks[item.id];
-  if(!canEditDay() || S.busy.has(item.id)) return render();
-  if(c && c.done_by !== S.me.id && !isAdmin()){ toast('მონიშნა ' + nameOf(c.done_by) + '-მ, მხოლოდ მას ან ადმინს შეუძლია შეცვლა'); return render(); }
+  const mise = secOf(item) === 'mise';
+  if(!canEditDay(secOf(item)) || S.busy.has(item.id)) return render();
+  if(c && c.done_by !== S.me.id && !mise && !isAdmin()){ toast('მონიშნა ' + nameOf(c.done_by) + '-მ, მხოლოდ მას ან ადმინს შეუძლია შეცვლა'); return render(); }
   const next = stOf(c) === st ? '' : st;
   let photo = null;
   if(next === '+' && item.photo_required && !(c && c.photo_path)){
@@ -910,10 +916,10 @@ async function onMark(item, st){
     S.busy.delete(item.id);
   }
   const now = new Date().toISOString();
-  if(next) S.checks[item.id] = {...(c || {item_id:item.id, done_by:S.me.id}), status:next, done_at:now, ...(photo ? {photo_path:photo} : {})};
+  if(next) S.checks[item.id] = {...(c || {item_id:item.id, done_by:S.me.id}), ...(mise ? {done_by:S.me.id} : {}), status:next, done_at:now, ...(photo ? {photo_path:photo} : {})};
   else delete S.checks[item.id];
   const w = S.want[item.id] || (S.want[item.id] = {v:0});
-  w.v++; w.status = next; w.day = S.day; if(photo) w.photo = photo;
+  w.v++; w.status = next; w.day = S.day; w.mise = mise; if(photo) w.photo = photo;
   render();
   syncItem(item.id);
 }
@@ -932,7 +938,8 @@ async function syncItem(id){
         res = await sb.from('checks').insert({day, item_id:id, photo_path:photo, status:want}).select().single();
         if(!res.error && res.data && day === S.day) S.srv[id] = res.data;
       } else if(row.status !== want || (photo && row.photo_path !== photo)){
-        const patch = {status:want, done_at:new Date().toISOString()}; if(photo) patch.photo_path = photo;
+        const patch = {status:want, done_at:new Date().toISOString()}; if(w.mise) patch.done_by = S.me.id; // სახელი იმისი, ვინც ბოლოს შეცვალა
+        if(photo) patch.photo_path = photo;
         res = await sb.from('checks').update(patch).eq('id', row.id).select().single();
         if(!res.error && res.data && day === S.day) S.srv[id] = res.data;
       }
@@ -1176,7 +1183,7 @@ function render(){
 }
 
 function renderChecks(view){
-  const can = canEditDay();
+  const can = canEditDay(S.tab);
   if(!S.items.length){ view.append(h('p',{class:'muted'},'იტვირთება…')); return; }
   view.append(h('div',{class:'bar'},
     h('label',{class:'only'}, h('input',{type:'checkbox', checked:S.onlyLeft, onchange:e => { S.onlyLeft = e.target.checked; render(); }}), 'მხოლოდ დარჩენილი')));
@@ -1186,7 +1193,7 @@ function renderChecks(view){
     srch.addEventListener('input', () => { S.cQ = srch.value; render(); });
     view.append(h('div',{class:'add', style:'margin:0 0 12px'}, srch));
   }
-  if(!can) view.append(h('div',{class:'note'},'ეს წინა დღის ჩანაწერია, მხოლოდ სანახავად.'));
+  if(S.day !== today()) view.append(h('div',{class:'note'}, can ? 'ეს წინა დღეა: ' + dayText(S.day) + '. ცვლილება იმ დღეს ჩაიწერება, არა დღევანდელს.' : 'ეს წინა დღის ჩანაწერია, მხოლოდ სანახავად.'));
   const [d, n] = counts(S.tab);
   const bar = h('span'); bar.style.width = (n ? Math.round(d/n*100) : 0) + '%';
   view.append(h('div',{class:'progress'}, bar));
@@ -1213,11 +1220,11 @@ function renderChecks(view){
         h('span',{class:'nm'}, it.name, it.photo_required && st !== '+' ? h('span',{class:'cam', title:'ფოტო სავალდებულოა'}, camIcon(16)) : null));
       let side = null;
       if(busy) side = h('span',{class:'spin'},'ფოტო იტვირთება…');
-      else if(c) side = h('span',{class:'by'}, nameOf(c.done_by), h('br'), c.pending ? '…' : hhmm(c.done_at));
+      else if(c) side = h('span',{class:'by'}, nameOf(c.done_by), h('br'), c.pending ? '…' : whenOf(c.done_at));
       let photo = null;
       if(c && c.photo_path){
         const url = S.urls[c.photo_path];
-        photo = url ? h('img',{class:'thumb', src:url, alt:'ფოტო', loading:'lazy', onclick:() => viewPhoto(c.photo_path, it.name + ' · ' + nameOf(c.done_by) + ' · ' + hhmm(c.done_at))})
+        photo = url ? h('img',{class:'thumb', src:url, alt:'ფოტო', loading:'lazy', onclick:() => viewPhoto(c.photo_path, it.name + ' · ' + nameOf(c.done_by) + ' · ' + whenOf(c.done_at))})
                     : h('span',{class:'thumb'});
       } else if(c && c.id && (mine || isAdmin()) && can && !busy){
         photo = h('button',{class:'iconbtn', type:'button', 'aria-label':'ფოტოს დამატება', onclick:() => addPhotoTo(it)}, camIcon());
@@ -1229,7 +1236,7 @@ function renderChecks(view){
   }
   if(q && !found) view.append(h('div',{class:'empty'}, '„' + S.cQ.trim() + '“ ვერ მოიძებნა' + (S.onlyLeft ? ' დარჩენილებში. მოხსენი „მხოლოდ დარჩენილი“.' : '.')));
   if(S.tab === 'mise' && !q) renderDayNotes(view, can);
-  view.append(h('p',{class:'foot'}, '+ გაკეთდა, − არ არის. იგივე ღილაკზე მეორედ დაჭერა ნიშანს ხსნის. სია ყოველდღე თავიდან იწყება, დღე იცვლება დილის 05:00-ზე. ნიშნის შეცვლა შეუძლია მხოლოდ იმას, ვინც დასვა, ან ადმინს.'));
+  view.append(h('p',{class:'foot'}, '+ გაკეთდა, − არ არის. იგივე ღილაკზე მეორედ დაჭერა ნიშანს ხსნის. სია ყოველდღე თავიდან იწყება, დღე იცვლება დილის 05:00-ზე. ' + (S.tab === 'mise' ? 'ნებისმიერი ნიშნის შეცვლა ყველას შეუძლია, წინა დღეებშიც; ნიშანს აწერია ის, ვინც ბოლოს შეცვალა.' : 'ნიშნის შეცვლა შეუძლია მხოლოდ იმას, ვინც დასვა, ან ადმინს.')));
 }
 
 // მიზანპლასის რიგის ბოლოში: ! / ? ნიშანი და თავისუფალი ველი (პორცია, გრამი…)
@@ -2145,7 +2152,7 @@ $('meBtn').addEventListener('click', () => {
 });
 
 // ---------- დღეები ----------
-function setDay(d){ if(d > today()) d = today(); S.day = d; S.checks = {}; S.notes = {}; S.drafts = {}; S.dayNotes = []; S.srv = {}; S.want = {}; S.wroteSeq = {}; render(); fetchChecks(); fetchNotes(); fetchDayNotes(); }
+function setDay(d){ if(d > today()) d = today(); S.day = d; S.checks = {}; S.notes = {}; S.notesDay = ''; S.drafts = {}; S.dayNotes = []; S.srv = {}; S.want = {}; S.wroteSeq = {}; render(); fetchChecks(); fetchNotes(); fetchDayNotes(); }
 $('prevDay').addEventListener('click', () => setDay(shiftDay(S.day, -1)));
 $('nextDay').addEventListener('click', () => setDay(shiftDay(S.day, 1)));
 $('todayBtn').addEventListener('click', () => setDay(today()));
